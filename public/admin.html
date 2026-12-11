@@ -5,70 +5,133 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>لوحة الأوبريشن</title>
+  <link rel="stylesheet" href="/vendor/cairo/400.css">
+  <link rel="stylesheet" href="/vendor/cairo/700.css">
+  <link rel="stylesheet" href="/vendor/cairo/900.css">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
   <style>
-    :root { --deliver: #1565c0; --pickup: #8e24aa; --done: #2e7d32; --failed: #c62828; --cash: #ef6c00; --line: #dfe3e8; }
+    :root {
+      --brand1: #4338ca; --brand2: #2563eb;
+      --deliver: #2563eb; --deliver2: #06b6d4; --pickup: #9333ea; --pickup2: #ec4899;
+      --done: #16a34a; --done2: #22c55e; --failed: #dc2626; --failed2: #f97316; --cash: #ea580c; --cash2: #f59e0b;
+      --line: #e2e8f0; --muted: #64748b; --ink: #0f172a;
+      --shadow: 0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.07);
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #f4f6f8; color: #1b1f23; font-size: 15px; }
+    body { margin: 0; font-family: "Cairo", system-ui, sans-serif; background: #f1f5f9; color: var(--ink); font-size: 15px; }
     button, input, select, textarea { font: inherit; }
-    button { cursor: pointer; border: 0; border-radius: 8px; padding: 8px 14px; background: #e3e8ee; }
-    button.primary { background: #0d47a1; color: #fff; }
-    button.green { background: var(--done); color: #fff; }
-    button.danger { background: #ffebee; color: var(--failed); }
-    button.small { padding: 4px 8px; font-size: 13px; }
-    input, select, textarea { border: 1px solid #c5ccd3; border-radius: 8px; padding: 8px 10px; background: #fff; }
+    button { cursor: pointer; border: 0; border-radius: 12px; padding: 8px 16px; background: #fff; border: 1px solid var(--line); font-weight: 700; transition: transform .12s, box-shadow .2s, background .2s; }
+    button:hover { box-shadow: 0 4px 12px rgba(15,23,42,.1); }
+    button:active { transform: scale(.96); }
+    button:disabled { opacity: .45; pointer-events: none; }
+    button.primary { background: linear-gradient(135deg, var(--brand1), var(--brand2)); color: #fff; border: 0; box-shadow: 0 6px 16px rgba(67,56,202,.3); }
+    button.green { background: linear-gradient(135deg, var(--done), var(--done2)); color: #fff; border: 0; box-shadow: 0 6px 16px rgba(22,163,74,.3); }
+    button.danger { background: #fef2f2; color: var(--failed); border-color: #fecaca; }
+    button.small { padding: 4px 10px; font-size: 13px; border-radius: 10px; }
+    input, select, textarea { border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; background: #fff; outline: none; transition: border .2s, box-shadow .2s; }
+    input:focus, select:focus, textarea:focus { border-color: var(--brand2); box-shadow: 0 0 0 4px rgba(37,99,235,.12); }
     .hidden { display: none !important; }
-    header { background: #0d47a1; color: #fff; display: flex; align-items: center; gap: 8px; padding: 10px 16px; }
-    header h1 { font-size: 19px; margin: 0; flex: 1; }
-    header .tab { background: transparent; color: #cfd8dc; font-weight: 700; }
-    header .tab.on { background: rgba(255,255,255,.18); color: #fff; }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--line); }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; }
-    .chip { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-weight: 700; }
-    .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; padding: 0 16px 16px; }
-    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } #amap { height: 360px !important; } }
-    .panel { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-    #amap { height: calc(100vh - 200px); min-height: 400px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: middle; }
-    th { background: #f8fafb; font-size: 13px; color: #546e7a; position: sticky; top: 0; }
-    tr.sel td { background: #fffde7; }
-    tbody tr { cursor: pointer; }
-    .badge { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; }
-    .b-delivery { background: var(--deliver); } .b-pickup { background: var(--pickup); }
-    .b-pending { background: #90a4ae; } .b-done { background: var(--done); } .b-failed { background: var(--failed); }
-    .cash { color: var(--cash); font-weight: 800; }
-    .muted { color: #78909c; font-size: 13px; }
-    .tablewrap { max-height: calc(100vh - 200px); overflow: auto; }
-    .pin { width: 30px; height: 30px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-weight: 800; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); font-size: 14px; }
-    dialog { border: 0; border-radius: 14px; padding: 0; width: min(640px, 96vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); }
-    dialog::backdrop { background: rgba(0,0,0,.45); }
-    dialog form { padding: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
-    dialog h2 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 20px; }
+
+    header { background: linear-gradient(135deg, var(--brand1), var(--brand2)); color: #fff; display: flex; align-items: center; gap: 8px; padding: 12px 20px; box-shadow: 0 6px 20px rgba(37,99,235,.25); position: relative; overflow: hidden; }
+    header::after { content: ""; position: absolute; width: 300px; height: 300px; border-radius: 50%; background: rgba(255,255,255,.08); left: -80px; top: -180px; }
+    header h1 { font-size: 21px; margin: 0; flex: 1; font-weight: 900; }
+    header .tab { background: transparent; color: rgba(255,255,255,.75); border: 0; position: relative; z-index: 1; }
+    header .tab:hover { box-shadow: none; color: #fff; }
+    header .tab.on { background: rgba(255,255,255,.2); color: #fff; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 20px 6px; }
+    .toolbar .sp { flex: 1; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; padding: 10px 20px 14px; }
+    .stat { background: #fff; border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 12px; animation: rise .4s ease-out both; }
+    .stat .ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; color: #fff; flex: none; }
+    .stat b { display: block; font-size: 22px; font-weight: 900; line-height: 1.1; }
+    .stat span { color: var(--muted); font-size: 13px; font-weight: 700; }
+    .stat.wide { grid-column: span 2; }
+    .stat .bar { height: 8px; background: #e2e8f0; border-radius: 9px; overflow: hidden; margin-top: 6px; }
+    .stat .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cash2), var(--cash)); border-radius: 9px; transition: width .8s; }
+    .g-delivery { background: linear-gradient(135deg, var(--deliver), var(--deliver2)); }
+    .g-pickup { background: linear-gradient(135deg, var(--pickup), var(--pickup2)); }
+    .g-done { background: linear-gradient(135deg, var(--done), var(--done2)); }
+    .g-failed { background: linear-gradient(135deg, var(--failed), var(--failed2)); }
+    .g-cash { background: linear-gradient(135deg, var(--cash2), var(--cash)); }
+    .g-brand { background: linear-gradient(135deg, var(--brand1), var(--brand2)); }
+    .g-gray { background: linear-gradient(135deg, #64748b, #94a3b8); }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; padding: 0 20px 20px; }
+    @media (max-width: 950px) { .layout { grid-template-columns: 1fr; } #amap { height: 380px !important; } .stat.wide { grid-column: span 1; } }
+    .panel { background: #fff; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
+    #amap { height: calc(100vh - 290px); min-height: 420px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #f1f5f9; text-align: start; vertical-align: middle; }
+    th { background: #f8fafc; font-size: 12px; color: var(--muted); position: sticky; top: 0; z-index: 1; font-weight: 700; }
+    tbody tr { cursor: pointer; transition: background .15s; animation: rise .3s ease-out both; }
+    tbody tr:hover td { background: #f8fafc; }
+    tr.sel td { background: #eef2ff !important; }
+    tr.sel td:first-child { box-shadow: inset -4px 0 0 var(--brand2); }
+    .seq { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 14px; }
+    .who { display: flex; align-items: center; gap: 10px; }
+    .ava { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 900; flex: none; }
+    .badge { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .b-delivery { background: #dbeafe; color: #1d4ed8; } .b-pickup { background: #f3e8ff; color: #7e22ce; }
+    .b-pending { background: #f1f5f9; color: #475569; } .b-done { background: #dcfce7; color: #15803d; } .b-failed { background: #fee2e2; color: #b91c1c; }
+    .cash { color: var(--cash); font-weight: 900; }
+    .muted { color: var(--muted); font-size: 13px; }
+    td .muted { white-space: nowrap; }
+    td b { white-space: nowrap; }
+    select[data-assign] { width: 112px; padding: 4px 8px; border-radius: 10px; }
+    td { white-space: nowrap; }
+    .tablewrap { max-height: calc(100vh - 290px); min-height: 420px; overflow: auto; }
+    .emptyrow { text-align: center; padding: 50px 20px !important; color: var(--muted); font-size: 17px; }
+    .emptyrow div { font-size: 48px; }
+    .mk { position: relative; width: 36px; height: 46px; }
+    .mk .b { position: absolute; top: 0; width: 36px; height: 36px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 15px; border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,.3); z-index: 2; }
+    .mk::after { content: ""; position: absolute; left: 11px; top: 30px; border: 7px solid transparent; border-top: 11px solid #fff; z-index: 1; }
+    .mk.sel { transform: scale(1.3); transform-origin: 50% 100%; }
+    .mk.sel .b { box-shadow: 0 0 0 5px rgba(250,204,21,.7), 0 4px 10px rgba(0,0,0,.3); }
+
+    dialog { border: 0; border-radius: 24px; padding: 0; width: min(660px, 96vw); box-shadow: 0 30px 80px rgba(15,23,42,.35); }
+    dialog[open] { animation: zoom .25s cubic-bezier(.2,1.2,.4,1); }
+    dialog::backdrop { background: rgba(15,23,42,.5); backdrop-filter: blur(3px); }
+    dialog form { padding: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+    dialog h2 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 22px; font-weight: 900; }
     dialog label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 14px; }
     dialog .full { grid-column: 1 / -1; }
     dialog .actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
-    .typepick { display: flex; gap: 8px; }
-    .typepick label { flex: 1; flex-direction: row; align-items: center; justify-content: center; gap: 6px; border: 2px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; font-size: 16px; }
+    .typepick { display: flex; gap: 10px; }
+    .typepick label { flex: 1; flex-direction: row; align-items: center; justify-content: center; gap: 6px; border: 2px solid var(--line); border-radius: 16px; padding: 12px; cursor: pointer; font-size: 17px; font-weight: 900; transition: all .2s; }
     .typepick input { display: none; }
-    .typepick label:has(input:checked) { border-color: currentColor; background: #f3f6ff; }
+    .typepick label:has(input:checked) { color: #fff !important; border-color: transparent; box-shadow: 0 8px 18px rgba(0,0,0,.15); }
+    .typepick label.t-delivery:has(input:checked) { background: linear-gradient(135deg, var(--deliver), var(--deliver2)); }
+    .typepick label.t-pickup:has(input:checked) { background: linear-gradient(135deg, var(--pickup), var(--pickup2)); }
     .linkrow { display: flex; gap: 6px; } .linkrow input { flex: 1; direction: ltr; }
     .ok { color: var(--done); font-weight: 700; } .bad { color: var(--failed); font-weight: 700; }
-    .thumbs img { height: 54px; width: 54px; object-fit: cover; border-radius: 6px; margin: 2px; }
-    #login { max-width: 380px; margin: 12vh auto; background: #fff; padding: 24px; border-radius: 14px; display: grid; gap: 12px; border: 1px solid var(--line); }
-    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #263238; color: #fff; padding: 10px 18px; border-radius: 10px; z-index: 9999; }
-    .drivers { padding: 16px; display: grid; gap: 16px; max-width: 900px; }
-    .drivers form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; background: #fff; padding: 14px; border-radius: 12px; border: 1px solid var(--line); }
+    .thumbs img { height: 58px; width: 58px; object-fit: cover; border-radius: 12px; margin: 2px; }
+
+    #login { min-height: 100vh; display: grid; place-items: center; background: radial-gradient(circle at 15% 15%, #818cf8 0, transparent 40%), radial-gradient(circle at 85% 80%, #22d3ee 0, transparent 40%), linear-gradient(160deg, var(--brand1), var(--brand2)); }
+    #login .box { width: min(400px, 92vw); background: #fff; padding: 30px; border-radius: 26px; display: grid; gap: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.3); animation: zoom .35s cubic-bezier(.2,1.2,.4,1); text-align: center; }
+    #login .box .logo { font-size: 56px; }
+    #login .box h2 { margin: 0; font-weight: 900; }
+    #login input { text-align: center; padding: 12px; }
+    #login button { padding: 12px; font-size: 17px; }
+    #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 22px; border-radius: 999px; z-index: 9999; font-weight: 700; box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: rise .25s ease-out; }
+    .drivers { padding: 20px; display: grid; gap: 16px; max-width: 980px; }
+    .drivers form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: #fff; padding: 18px; border-radius: 20px; box-shadow: var(--shadow); }
     .drivers form label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 13px; }
-    code { background: #eceff1; padding: 1px 6px; border-radius: 4px; direction: ltr; display: inline-block; }
+    code { background: #eef2ff; color: var(--brand1); padding: 2px 8px; border-radius: 8px; direction: ltr; display: inline-block; font-weight: 700; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+    @keyframes zoom { from { opacity: 0; transform: scale(.92); } }
   </style>
 </head>
 <body>
   <section id="login" class="hidden">
-    <h2 style="margin:0">🔐 لوحة الأوبريشن</h2>
-    <input id="key" type="password" placeholder="مفتاح الدخول (ADMIN_API_KEY)">
-    <button class="primary" id="loginBtn">دخول</button>
-    <div id="loginErr" class="bad"></div>
+    <div class="box">
+      <div class="logo">🚚</div>
+      <h2>لوحة الأوبريشن</h2>
+      <p class="muted" style="margin:0">ادخل مفتاح الدخول</p>
+      <input id="key" type="password" placeholder="ADMIN_API_KEY">
+      <button class="primary" id="loginBtn">دخول</button>
+      <div id="loginErr" class="bad"></div>
+    </div>
   </section>
 
   <div id="main" class="hidden">
@@ -76,7 +139,7 @@
       <h1>🚚 لوحة الأوبريشن</h1>
       <button class="tab on" data-tab="stops">📦 الطلبات</button>
       <button class="tab" data-tab="drivers">🧑‍✈️ السواقين</button>
-      <button class="tab" id="logout" title="خروج">⎋</button>
+      <button class="tab" id="logout" title="خروج">🚪 خروج</button>
     </header>
 
     <!-- الطلبات -->
@@ -88,9 +151,10 @@
         <button id="importBtn">📋 لصق من Excel</button>
         <button class="green" id="optimize">🔀 رتّب أحسن مسار</button>
         <button id="openGmaps">🗺 افتح المسار في جوجل ماب</button>
-        <button id="reload">🔄</button>
+        <span class="sp"></span>
+        <button id="reload" title="تحديث">🔄</button>
       </div>
-      <div class="chips" id="chips"></div>
+      <div class="stats" id="chips"></div>
       <div class="layout">
         <div class="panel tablewrap">
           <table>
@@ -125,8 +189,8 @@
     <form id="stopForm" method="dialog">
       <h2 id="stopTitle">طلب جديد</h2>
       <div class="full typepick">
-        <label style="color:var(--deliver)"><input type="radio" name="type" value="delivery" checked>📦 تسليم للعميل</label>
-        <label style="color:var(--pickup)"><input type="radio" name="type" value="pickup">📥 استلام من العميل</label>
+        <label class="t-delivery" style="color:var(--deliver)"><input type="radio" name="type" value="delivery" checked>📦 تسليم للعميل</label>
+        <label class="t-pickup" style="color:var(--pickup)"><input type="radio" name="type" value="pickup">📥 استلام من العميل</label>
       </div>
       <label class="full">لينك جوجل ماب (أو الإحداثيات)
         <div class="linkrow"><input name="maps_url" placeholder="https://maps.app.goo.gl/..."><button type="button" id="checkLink">تحقق</button></div>

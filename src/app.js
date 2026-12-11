@@ -488,6 +488,7 @@ function createApp({ db, config, fetchImpl = fetch }) {
   // ---------------- static ----------------
   app.use('/uploads', express.static(config.uploadsDir, { maxAge: '7d' }));
   app.use('/vendor/leaflet', express.static(path.dirname(require.resolve('leaflet/dist/leaflet.js')), { maxAge: '30d' }));
+  app.use('/vendor/cairo', express.static(path.dirname(require.resolve('@fontsource/cairo/400.css')), { maxAge: '30d' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
 

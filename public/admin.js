@@ -125,27 +125,47 @@ async function loadStops() {
   drawMap(true);
 }
 
+const AVA = [['#6366f1', '#8b5cf6'], ['#0ea5e9', '#22d3ee'], ['#f43f5e', '#fb7185'], ['#10b981', '#34d399'], ['#f59e0b', '#fbbf24'], ['#8b5cf6', '#d946ef'], ['#14b8a6', '#2dd4bf'], ['#ef4444', '#f97316']];
+function avaStyle(name) {
+  let h = 0;
+  for (const ch of String(name)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const [a, b] = AVA[h % AVA.length];
+  return `background:linear-gradient(135deg,${a},${b})`;
+}
+function grad(s) {
+  if (s.status === 'done') return 'g-done';
+  if (s.status === 'failed') return 'g-failed';
+  return s.type === 'pickup' ? 'g-pickup' : 'g-delivery';
+}
+
 function renderChips() {
   const s = st.stops;
   const sum = (f) => s.reduce((a, x) => a + f(x), 0);
   const done = s.filter((x) => x.status === 'done').length;
   const failed = s.filter((x) => x.status === 'failed').length;
-  $('chips').innerHTML = `
-    <span class="chip">📋 ${s.length} طلب</span>
-    <span class="chip" style="color:var(--deliver)">📦 ${s.filter((x) => x.type === 'delivery').length} تسليم</span>
-    <span class="chip" style="color:var(--pickup)">📥 ${s.filter((x) => x.type === 'pickup').length} استلام</span>
-    <span class="chip" style="color:var(--done)">✅ ${done} تم</span>
-    <span class="chip" style="color:var(--failed)">❌ ${failed} مشكلة</span>
-    <span class="chip">🧺 ${sum((x) => x.pieces)} قطعة</span>
-    <span class="chip cash">💵 المطلوب ${money(sum((x) => x.cod_amount))} · اتحصّل ${money(sum((x) => x.collected_amount || 0))}</span>`;
+  const exp = sum((x) => x.cod_amount);
+  const got = sum((x) => x.collected_amount || 0);
+  const pct = s.length ? Math.round(((done + failed) / s.length) * 100) : 0;
+  const stat = (g, ic, val, lbl, extra = '') => `<div class="stat${extra}"><div class="ic ${g}">${ic}</div><div style="flex:1"><b>${val}</b><span>${lbl}</span>`;
+  $('chips').innerHTML = [
+    stat('g-brand', '📋', s.length, `طلب · خلص <bdi dir="ltr">${pct}%</bdi>`) + '</div></div>',
+    stat('g-delivery', '📦', s.filter((x) => x.type === 'delivery').length, 'تسليم') + '</div></div>',
+    stat('g-pickup', '📥', s.filter((x) => x.type === 'pickup').length, 'استلام') + '</div></div>',
+    stat('g-done', '✅', done, 'تم') + '</div></div>',
+    stat('g-failed', '⚠️', failed, 'مشكلة') + '</div></div>',
+    stat('g-gray', '🧺', sum((x) => x.pieces), 'قطعة') + '</div></div>',
+    stat('g-cash', '💵', `${money(got)} <small class="muted">/ ${money(exp)}</small>`, 'اتحصّل من المطلوب', ' wide') +
+      `<div class="bar"><i style="width:${exp ? Math.min(100, (got / exp) * 100) : 0}%"></i></div></div></div>`,
+  ].join('');
+  $('chips').querySelectorAll('.stat').forEach((el, i) => (el.style.animationDelay = `${i * 40}ms`));
 }
 
 function renderRows() {
   $('rows').innerHTML = st.stops.map((s, i) => `
     <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
-      <td>${s.seq ?? (st.route ? '' : i + 1)}</td>
+      <td><div class="seq ${grad(s)}">${s.status === 'done' ? '✓' : s.status === 'failed' ? '!' : (s.seq ?? (st.route ? '·' : i + 1))}</div></td>
       <td><span class="badge b-${s.type}">${TYPE[s.type]}</span></td>
-      <td><b>${esc(s.customer_name)}</b><div class="muted" dir="ltr" style="text-align:right">${esc(s.phone || '')}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}</div></td>
+      <td><div class="who"><div class="ava" style="${avaStyle(s.customer_name)}">${esc(String(s.customer_name).trim().charAt(0))}</div><div><b>${esc(s.customer_name)}</b><div class="muted" dir="ltr" style="text-align:right">${esc(s.phone || '')}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}</div></div></div></td>
       <td class="cash">${s.cod_amount ? money(s.cod_amount) : '<span class="muted">—</span>'}</td>
       <td>${s.pieces}</td>
       <td><span class="badge b-${s.status}">${STATUS[s.status]}</span>${s.fail_reason ? `<div class="muted">${esc(s.fail_reason)}</div>` : ''}${s.proof_photo ? ` <a href="${esc(s.proof_photo)}" target="_blank" title="صورة الإثبات">📷</a>` : ''}</td>
@@ -155,7 +175,7 @@ function renderRows() {
         ${s.status !== 'pending' ? `<button class="small" data-reset="${s.id}" title="رجّعه مستني">↩️</button>` : ''}
         <button class="small danger" data-delstop="${s.id}">🗑</button>
       </td>
-    </tr>`).join('') || '<tr><td colspan="8" class="muted" style="padding:20px">مفيش طلبات في اليوم ده. اضغط "➕ طلب جديد".</td></tr>';
+    </tr>`).join('') || '<tr><td colspan="8" class="emptyrow"><div>📭</div>مفيش طلبات في اليوم ده<br>اضغط "➕ طلب جديد" أو "📋 لصق من Excel"</td></tr>';
 
   $('rows').querySelectorAll('tr[data-id]').forEach((tr) => (tr.onclick = (e) => {
     if (e.target.closest('button,select,a')) return;
@@ -190,24 +210,19 @@ function selectStop(id) {
 // ---------------- map ----------------
 function initMap() {
   map = L.map('amap').setView([30.0444, 31.2357], 11);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(map);
   layer = L.layerGroup().addTo(map);
-}
-
-function color(s) {
-  if (s.status === 'done') return 'var(--done)';
-  if (s.status === 'failed') return 'var(--failed)';
-  return s.type === 'pickup' ? 'var(--pickup)' : 'var(--deliver)';
 }
 
 function drawMap(fit) {
   layer.clearLayers();
   st.stops.forEach((s, i) => {
     const sel = s.id === st.selected;
+    const label = s.status === 'done' ? '✓' : s.status === 'failed' ? '!' : (s.seq ?? i + 1);
     const icon = L.divIcon({
       className: '',
-      html: `<div class="pin" style="background:${color(s)};${sel ? 'transform:scale(1.4);outline:3px solid #ffeb3b' : ''}">${s.seq ?? i + 1}</div>`,
-      iconSize: [30, 30], iconAnchor: [15, 15],
+      html: `<div class="mk${sel ? ' sel' : ''}"><div class="b ${grad(s)}">${label}</div></div>`,
+      iconSize: [36, 46], iconAnchor: [18, 44],
     });
     L.marker([s.lat, s.lng], { icon, zIndexOffset: sel ? 1000 : 0 })
       .bindTooltip(`${TYPE[s.type]} · ${esc(s.customer_name)}${s.cod_amount ? ` · 💵 ${money(s.cod_amount)}` : ''}`)
@@ -216,7 +231,10 @@ function drawMap(fit) {
   });
   if (st.route) {
     const pts = st.stops.map((s) => [s.lat, s.lng]);
-    if (pts.length > 1) L.polyline(pts, { color: '#0d47a1', weight: 3, opacity: 0.6, dashArray: '6 6' }).addTo(layer);
+    if (pts.length > 1) {
+      L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(layer);
+      L.polyline(pts, { color: '#4f46e5', weight: 4, opacity: 0.85, dashArray: '1 9', lineCap: 'round' }).addTo(layer);
+    }
   }
   if (fit && st.stops.length) map.fitBounds(L.latLngBounds(st.stops.map((s) => [s.lat, s.lng])).pad(0.15));
 }

@@ -1,6 +1,6 @@
 // Service worker بسيط: يخلّي التطبيق يتثبّت على الشاشة الرئيسية، ويفتح الصفحة حتى لو النت ضعيف.
-const CACHE = 'driver-v1';
-const SHELL = ['/', '/driver.js', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css', '/icon.svg'];
+const CACHE = 'driver-v2';
+const SHELL = ['/', '/driver.js', '/driver.css', '/vendor/cairo/400.css', '/vendor/cairo/700.css', '/vendor/cairo/900.css', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
