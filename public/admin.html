@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <title>لوحة الأوبريشن</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <style>
+    :root { --deliver: #1565c0; --pickup: #8e24aa; --done: #2e7d32; --failed: #c62828; --cash: #ef6c00; --line: #dfe3e8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #f4f6f8; color: #1b1f23; font-size: 15px; }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; border: 0; border-radius: 8px; padding: 8px 14px; background: #e3e8ee; }
+    button.primary { background: #0d47a1; color: #fff; }
+    button.green { background: var(--done); color: #fff; }
+    button.danger { background: #ffebee; color: var(--failed); }
+    button.small { padding: 4px 8px; font-size: 13px; }
+    input, select, textarea { border: 1px solid #c5ccd3; border-radius: 8px; padding: 8px 10px; background: #fff; }
+    .hidden { display: none !important; }
+    header { background: #0d47a1; color: #fff; display: flex; align-items: center; gap: 8px; padding: 10px 16px; }
+    header h1 { font-size: 19px; margin: 0; flex: 1; }
+    header .tab { background: transparent; color: #cfd8dc; font-weight: 700; }
+    header .tab.on { background: rgba(255,255,255,.18); color: #fff; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; }
+    .chip { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-weight: 700; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; padding: 0 16px 16px; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } #amap { height: 360px !important; } }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    #amap { height: calc(100vh - 200px); min-height: 400px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: middle; }
+    th { background: #f8fafb; font-size: 13px; color: #546e7a; position: sticky; top: 0; }
+    tr.sel td { background: #fffde7; }
+    tbody tr { cursor: pointer; }
+    .badge { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; }
+    .b-delivery { background: var(--deliver); } .b-pickup { background: var(--pickup); }
+    .b-pending { background: #90a4ae; } .b-done { background: var(--done); } .b-failed { background: var(--failed); }
+    .cash { color: var(--cash); font-weight: 800; }
+    .muted { color: #78909c; font-size: 13px; }
+    .tablewrap { max-height: calc(100vh - 200px); overflow: auto; }
+    .pin { width: 30px; height: 30px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-weight: 800; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); font-size: 14px; }
+    dialog { border: 0; border-radius: 14px; padding: 0; width: min(640px, 96vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+    dialog::backdrop { background: rgba(0,0,0,.45); }
+    dialog form { padding: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+    dialog h2 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 20px; }
+    dialog label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 14px; }
+    dialog .full { grid-column: 1 / -1; }
+    dialog .actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+    .typepick { display: flex; gap: 8px; }
+    .typepick label { flex: 1; flex-direction: row; align-items: center; justify-content: center; gap: 6px; border: 2px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; font-size: 16px; }
+    .typepick input { display: none; }
+    .typepick label:has(input:checked) { border-color: currentColor; background: #f3f6ff; }
+    .linkrow { display: flex; gap: 6px; } .linkrow input { flex: 1; direction: ltr; }
+    .ok { color: var(--done); font-weight: 700; } .bad { color: var(--failed); font-weight: 700; }
+    .thumbs img { height: 54px; width: 54px; object-fit: cover; border-radius: 6px; margin: 2px; }
+    #login { max-width: 380px; margin: 12vh auto; background: #fff; padding: 24px; border-radius: 14px; display: grid; gap: 12px; border: 1px solid var(--line); }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #263238; color: #fff; padding: 10px 18px; border-radius: 10px; z-index: 9999; }
+    .drivers { padding: 16px; display: grid; gap: 16px; max-width: 900px; }
+    .drivers form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; background: #fff; padding: 14px; border-radius: 12px; border: 1px solid var(--line); }
+    .drivers form label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 13px; }
+    code { background: #eceff1; padding: 1px 6px; border-radius: 4px; direction: ltr; display: inline-block; }
+  </style>
+</head>
+<body>
+  <section id="login" class="hidden">
+    <h2 style="margin:0">🔐 لوحة الأوبريشن</h2>
+    <input id="key" type="password" placeholder="مفتاح الدخول (ADMIN_API_KEY)">
+    <button class="primary" id="loginBtn">دخول</button>
+    <div id="loginErr" class="bad"></div>
+  </section>
+
+  <div id="main" class="hidden">
+    <header>
+      <h1>🚚 لوحة الأوبريشن</h1>
+      <button class="tab on" data-tab="stops">📦 الطلبات</button>
+      <button class="tab" data-tab="drivers">🧑‍✈️ السواقين</button>
+      <button class="tab" id="logout" title="خروج">⎋</button>
+    </header>
+
+    <!-- الطلبات -->
+    <section id="tab-stops">
+      <div class="toolbar">
+        <input type="date" id="date">
+        <select id="driverFilter"></select>
+        <button class="primary" id="newStop">➕ طلب جديد</button>
+        <button id="importBtn">📋 لصق من Excel</button>
+        <button class="green" id="optimize">🔀 رتّب أحسن مسار</button>
+        <button id="openGmaps">🗺 افتح المسار في جوجل ماب</button>
+        <button id="reload">🔄</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="layout">
+        <div class="panel tablewrap">
+          <table>
+            <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>تحصيل</th><th>قطع</th><th>الحالة</th><th>السواق</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="panel"><div id="amap"></div></div>
+      </div>
+    </section>
+
+    <!-- السواقين -->
+    <section id="tab-drivers" class="drivers hidden">
+      <form id="driverForm">
+        <label>الاسم <input name="name" required></label>
+        <label>رقم الموبايل <input name="phone" required inputmode="tel" style="direction:ltr"></label>
+        <label>الكود السري (PIN) <input name="pin" required inputmode="numeric" minlength="4" style="direction:ltr"></label>
+        <button class="primary">➕ إضافة سواق</button>
+      </form>
+      <div class="panel">
+        <table>
+          <thead><tr><th>الاسم</th><th>الرقم</th><th>الكود</th><th>الحالة</th><th></th></tr></thead>
+          <tbody id="driverRows"></tbody>
+        </table>
+      </div>
+      <p class="muted">السواق يفتح التطبيق من <code id="appUrl"></code> على موبايله، ويدخل برقمه والكود. من كروم: ⋮ ← "إضافة إلى الشاشة الرئيسية" عشان يبقى زي التطبيق.</p>
+    </section>
+  </div>
+
+  <!-- فورم الطلب -->
+  <dialog id="stopDlg">
+    <form id="stopForm" method="dialog">
+      <h2 id="stopTitle">طلب جديد</h2>
+      <div class="full typepick">
+        <label style="color:var(--deliver)"><input type="radio" name="type" value="delivery" checked>📦 تسليم للعميل</label>
+        <label style="color:var(--pickup)"><input type="radio" name="type" value="pickup">📥 استلام من العميل</label>
+      </div>
+      <label class="full">لينك جوجل ماب (أو الإحداثيات)
+        <div class="linkrow"><input name="maps_url" placeholder="https://maps.app.goo.gl/..."><button type="button" id="checkLink">تحقق</button></div>
+        <span id="linkStatus" class="muted"></span>
+      </label>
+      <input type="hidden" name="lat"><input type="hidden" name="lng">
+      <label>اسم العميل * <input name="customer_name" required></label>
+      <label>رقم العميل <input name="phone" inputmode="tel" style="direction:ltr"></label>
+      <label>مبلغ التحصيل (0 = مفيش) <input name="cod_amount" type="number" min="0" step="any" value="0"></label>
+      <label>عدد القطع <input name="pieces" type="number" min="0" value="1"></label>
+      <label class="full">العنوان (اختياري) <input name="address"></label>
+      <label class="full">ملاحظات للسواق <textarea name="notes" rows="2" placeholder="مثال: الدور التالت، الباب اللي على الشمال"></textarea></label>
+      <label>السواق <select name="driver_id"></select></label>
+      <label>التاريخ <input name="date" type="date"></label>
+      <label>رقم الطلب عندكم (اختياري) <input name="external_ref" style="direction:ltr"></label>
+      <label>مرتبط باستلام رقم (اختياري) <select name="depends_on"></select></label>
+      <label class="full">صور <input name="photos" type="file" accept="image/*" multiple></label>
+      <div class="full thumbs" id="existingPhotos"></div>
+      <div class="actions">
+        <span id="formErr" class="bad" style="margin-inline-end:auto"></span>
+        <button type="button" id="cancelStop">إلغاء</button>
+        <button class="primary" id="saveStop" value="save">حفظ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- لصق من Excel -->
+  <dialog id="importDlg">
+    <form id="importForm" method="dialog">
+      <h2>📋 لصق طلبات من Excel / Google Sheets</h2>
+      <p class="full muted" style="margin:0">انسخ الصفوف من الشيت بالعناوين دي بالترتيب (أول صف عناوين أو لا، عادي):<br>
+        <code>النوع (تسليم/استلام) · اسم العميل · الرقم · لينك الخريطة · التحصيل · عدد القطع · ملاحظات · رقم الطلب</code><br>
+        الطلبات هتتحط للسواق والتاريخ المختارين فوق.</p>
+      <textarea class="full" id="importText" rows="10" style="direction:ltr" placeholder="تسليم&#9;محمد&#9;01000000000&#9;https://maps.app.goo.gl/...&#9;250&#9;2&#9;الدور الأول&#9;A-100"></textarea>
+      <div class="full" id="importResult"></div>
+      <div class="actions">
+        <button type="button" id="cancelImport">قفل</button>
+        <button class="primary" id="doImport" value="import">رفع</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="hidden"></div>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/admin.js"></script>
+</body>
+</html>
