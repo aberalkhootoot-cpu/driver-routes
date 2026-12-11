@@ -123,3 +123,19 @@ test('photo upload with multipart', async () => {
   const img = await fetch(base + body.photos[0]);
   assert.equal(img.status, 200);
 });
+
+test('languages: driver lang saved, errors translated by X-Lang', async () => {
+  const d = await call('POST', '/api/drivers', { name: 'Ali', phone: '0555000111', pin: '4321', lang: 'ur' });
+  assert.equal(d.body.lang, 'ur');
+  const login = await fetch(`${base}/api/driver/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '0555000111', pin: '4321' }),
+  }).then((r) => r.json());
+  assert.equal(login.driver.lang, 'ur');
+
+  const bad = (lang) => fetch(`${base}/api/driver/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lang': lang }, body: JSON.stringify({ phone: '1', pin: '0' }),
+  }).then((r) => r.json());
+  assert.equal((await bad('en')).error, 'Wrong phone number or PIN');
+  assert.equal((await bad('ur')).error, 'نمبر یا پن کوڈ غلط ہے');
+  assert.equal((await bad('ar')).error, 'الرقم أو الكود غلط');
+});

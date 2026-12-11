@@ -16,6 +16,7 @@ function openDb(dbPath) {
       phone       TEXT NOT NULL UNIQUE,
       pin         TEXT NOT NULL,
       active      INTEGER NOT NULL DEFAULT 1,
+      lang        TEXT NOT NULL DEFAULT 'ar',
       created_at  TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -54,6 +55,9 @@ function openDb(dbPath) {
       created_at  TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // ترقيات للجداول القديمة
+  const driverCols = db.prepare('PRAGMA table_info(drivers)').all().map((c) => c.name);
+  if (!driverCols.includes('lang')) db.exec("ALTER TABLE drivers ADD COLUMN lang TEXT NOT NULL DEFAULT 'ar'");
   return db;
 }
 

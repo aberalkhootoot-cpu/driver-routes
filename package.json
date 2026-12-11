@@ -12,6 +12,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@fontsource/cairo": "^5.3.1",
+    "@fontsource/noto-nastaliq-urdu": "^5.3.1",
     "express": "^4.22.3",
     "leaflet": "^1.9.4",
     "multer": "^2.5.0"
@@ -19,5 +20,8 @@
   "engines": {
     "node": ">=22.13"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "lucide-static": "^1.90.0"
+  }
 }

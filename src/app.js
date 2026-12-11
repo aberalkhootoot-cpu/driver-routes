@@ -6,6 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const { resolveMapsLink } = require('./lib/maps-link');
 const { optimizeRoute } = require('./lib/optimize');
+const { LANGS, translate, requestLang } = require('./messages');
 
 const STOP_TYPES = ['delivery', 'pickup'];
 const STATUSES = ['pending', 'done', 'failed'];
@@ -264,7 +265,7 @@ function createApp({ db, config, fetchImpl = fetch }) {
   const admin = express.Router();
   admin.use(requireAdmin);
 
-  admin.get('/me', (_req, res) => res.json({ ok: true, today: today() }));
+  admin.get('/me', (_req, res) => res.json({ ok: true, today: today(), currency: config.currency }));
 
   admin.post('/parse-link', ah(async (req, res) => {
     try {
@@ -280,10 +281,11 @@ function createApp({ db, config, fetchImpl = fetch }) {
     const name = String(req.body?.name ?? '').trim();
     const phone = digits(req.body?.phone);
     const pin = digits(req.body?.pin);
+    const lang = LANGS.includes(req.body?.lang) ? req.body.lang : 'ar';
     if (!name || !phone) throw new HttpError(400, 'الاسم والرقم مطلوبين');
     if (pin.length < 4) throw new HttpError(400, 'الكود (PIN) لازم 4 أرقام على الأقل');
     if (q.driverByPhone.get(phone)) throw new HttpError(409, 'فيه سواق بنفس الرقم');
-    const r = db.prepare('INSERT INTO drivers (name, phone, pin) VALUES (?, ?, ?)').run(name, phone, pin);
+    const r = db.prepare('INSERT INTO drivers (name, phone, pin, lang) VALUES (?, ?, ?, ?)').run(name, phone, pin, lang);
     res.status(201).json(q.driverById.get(Number(r.lastInsertRowid)));
   });
   admin.patch('/drivers/:id', (req, res) => {
@@ -297,6 +299,7 @@ function createApp({ db, config, fetchImpl = fetch }) {
       if (f.pin.length < 4) throw new HttpError(400, 'الكود (PIN) لازم 4 أرقام على الأقل');
     }
     if (req.body.active !== undefined) f.active = req.body.active ? 1 : 0;
+    if (LANGS.includes(req.body.lang)) f.lang = req.body.lang;
     const cols = Object.keys(f);
     if (cols.length) {
       try {
@@ -424,13 +427,13 @@ function createApp({ db, config, fetchImpl = fetch }) {
     }
     const token = crypto.randomBytes(24).toString('hex');
     db.prepare('INSERT INTO sessions (token, driver_id) VALUES (?, ?)').run(token, d.id);
-    res.json({ token, driver: { id: d.id, name: d.name, phone: d.phone }, country_code: config.countryCode });
+    res.json({ token, driver: { id: d.id, name: d.name, phone: d.phone, lang: d.lang }, country_code: config.countryCode, currency: config.currency });
   });
 
   drv.use(requireDriver);
 
   drv.get('/route', (req, res) => {
-    res.json({ ...routePayload(req.driver.id, req.query.date || today()), country_code: config.countryCode });
+    res.json({ ...routePayload(req.driver.id, req.query.date || today()), country_code: config.countryCode, currency: config.currency });
   });
 
   drv.post('/route/optimize', ah(async (req, res) => {
@@ -488,6 +491,7 @@ function createApp({ db, config, fetchImpl = fetch }) {
   // ---------------- static ----------------
   app.use('/uploads', express.static(config.uploadsDir, { maxAge: '7d' }));
   app.use('/vendor/leaflet', express.static(path.dirname(require.resolve('leaflet/dist/leaflet.js')), { maxAge: '30d' }));
+  app.use('/vendor/urdu', express.static(path.dirname(require.resolve('@fontsource/noto-nastaliq-urdu/400.css')), { maxAge: '30d' }));
   app.use('/vendor/cairo', express.static(path.dirname(require.resolve('@fontsource/cairo/400.css')), { maxAge: '30d' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
@@ -495,13 +499,13 @@ function createApp({ db, config, fetchImpl = fetch }) {
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'مش موجود')));
 
   // eslint-disable-next-line no-unused-vars
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     let status = err.status || 500;
     let message = err.message || 'خطأ';
     if (err instanceof multer.MulterError) { status = 400; message = `مشكلة في رفع الصور: ${err.message}`; }
     if (err.type === 'entity.parse.failed') { status = 400; message = 'JSON غلط'; }
     if (status >= 500) console.error(err);
-    res.status(status).json({ error: status >= 500 ? 'حصل خطأ في السيرفر' : message });
+    res.status(status).json({ error: translate(status >= 500 ? 'حصل خطأ في السيرفر' : message, requestLang(req)) });
   });
 
   return app;

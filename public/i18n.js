@@ -1,0 +1,238 @@
+'use strict';
+/* الترجمة: English · العربية · اردو */
+
+const LANG_INFO = {
+  en: { name: 'English', dir: 'ltr', locale: 'en-GB' },
+  ar: { name: 'العربية', dir: 'rtl', locale: 'ar-EG-u-nu-latn' },
+  ur: { name: 'اردو', dir: 'rtl', locale: 'ur-PK-u-nu-latn' },
+};
+
+const I18N = {
+  en: {
+    // ---- driver ----
+    app_name: 'My Orders', app_tag: 'All your stops in one place',
+    phone: 'Mobile number', pin: 'PIN code', start: 'Start',
+    hello_m: 'Good morning, {name}', hello_e: 'Good evening, {name}',
+    delivery: 'Delivery', pickup: 'Pickup',
+    delivery_hint: 'Give to customer', pickup_hint: 'Take from customer',
+    collect: 'Collect', with_order: 'Cash with order', no_cash: 'No cash', paid: 'Paid',
+    pieces: 'Pieces', call: 'Call', whatsapp: 'WhatsApp', navigate: 'Go',
+    slide_delivery: 'Slide to deliver', slide_pickup: 'Slide to pick up', slide_hint: 'Slide →',
+    problem: 'Problem', done: 'Done', failed: 'Problem', undo: 'Undo', collected: 'Collected {amount}',
+    stop_x_of_y: 'Stop {x} of {y}', how_much: 'How much did you collect?',
+    photo: 'Add photo', photo_ready: 'Photo added', confirm: 'Confirm', back: 'Back',
+    what_happened: 'What happened?',
+    r_no_answer: 'No answer', r_wrong_address: 'Wrong address', r_refused: 'Refused',
+    r_postponed: 'Postponed', r_closed: 'Closed', r_other: 'Other', type_reason: 'Write the reason',
+    all_done: 'All done!', cash_with_you: 'Cash with you', review: 'Review stops',
+    no_orders: 'No stops today', no_orders_sub: 'Tap refresh to check again',
+    reorder: 'Reorder from my location', reorder_q: 'Reorder the remaining stops from where you are now?',
+    reordered: 'Route updated', gps_wait: 'Turn on GPS and wait a moment', updated: 'Updated',
+    logout_q: 'Log out?', logout: 'Log out', saved: 'Saved', language: 'Language',
+    cheer: ['Great job! 💪', 'Well done! 👏', 'Awesome! 🔥', 'Keep going! 🚀'],
+    noted: 'Saved. Next stop 👍', total: 'Stops', back_to_list: 'Back',
+    // ---- admin ----
+    ops: 'Operations', enter_key: 'Enter access key', login: 'Log in',
+    tab_stops: 'Stops', tab_drivers: 'Drivers',
+    new_stop: 'New stop', paste_excel: 'Paste from Excel', optimize: 'Best route', open_gmaps: 'Open in Google Maps',
+    unassigned: 'Unassigned stops', all_stops: 'All stops',
+    th_type: 'Type', th_customer: 'Customer', th_cash: 'Cash', th_pieces: 'Pcs', th_status: 'Status', th_driver: 'Driver',
+    st_pending: 'Waiting', st_done: 'Done', st_failed: 'Problem',
+    s_stops: 'stops', s_finished: '{p}% finished', s_deliveries: 'Deliveries', s_pickups: 'Pickups', s_done: 'Done',
+    s_failed: 'Problems', s_pieces: 'Pieces', s_cash: 'collected of expected',
+    empty_day: 'No stops on this day', empty_day_sub: 'Click "New stop" or "Paste from Excel"',
+    f_new: 'New stop', f_edit: 'Edit: {name}', f_link: 'Google Maps link (or coordinates)', f_check: 'Check',
+    f_searching: 'Searching…', f_found: 'Found: {c}', f_view: 'View',
+    f_name: 'Customer name *', f_phone: 'Customer phone', f_cod: 'Cash to collect (0 = none)', f_pieces: 'Pieces',
+    f_address: 'Address (optional)', f_notes: 'Notes for the driver', f_notes_ph: 'e.g. 3rd floor, door on the left',
+    f_driver: 'Driver', f_date: 'Date', f_ref: 'Your order number (optional)', f_dep: 'Linked to pickup (optional)',
+    f_photos: 'Photos', no_driver: '— No driver —', cancel: 'Cancel', save: 'Save', close: 'Close', upload: 'Upload',
+    imp_title: 'Paste stops from Excel / Google Sheets',
+    imp_help: 'Copy rows with these columns in this order (header row optional):',
+    imp_cols: 'Type (delivery/pickup) · Name · Phone · Map link · Cash · Pieces · Notes · Order no.',
+    imp_note: 'Stops go to the driver and date selected above.',
+    imp_uploading: 'Uploading {n}…', imp_ok: 'Uploaded {n}', imp_row: 'Row {n}: {e}',
+    d_name: 'Name', d_phone: 'Mobile', d_pin: 'PIN', d_lang: 'App language', d_add: 'Add driver', d_status: 'Status',
+    d_active: 'Active', d_inactive: 'Stopped', d_change_pin: 'Change PIN', d_stop: 'Stop', d_start: 'Activate',
+    d_delete: 'Delete', d_none: 'No drivers yet. Add the first one above.', d_new_pin: 'New PIN (4+ digits)',
+    d_del_q: 'Delete driver? Their stops stay, without a driver.', d_added: 'Driver added', d_changed: 'Changed',
+    d_help: 'The driver opens {url} on their phone and logs in with mobile number and PIN. In Chrome: ⋮ → "Add to Home screen".',
+    del_stop_q: 'Delete this stop?', moved: 'Moved', opt_osrm: 'Optimized by real roads (~{m} min)',
+    opt_straight: 'Optimized (~{km} km straight line)', no_pending: 'No waiting stops', reset: 'Back to waiting',
+    edit: 'Edit', delete: 'Delete', proof: 'Proof photo', refresh: 'Refresh',
+  },
+
+  ar: {
+    app_name: 'طلباتي', app_tag: 'كل طلباتك في مكان واحد',
+    phone: 'رقم الموبايل', pin: 'الكود السري', start: 'ابدأ',
+    hello_m: 'صباح الخير يا {name}', hello_e: 'مساء الخير يا {name}',
+    delivery: 'تسليم', pickup: 'استلام',
+    delivery_hint: 'سلّم للعميل', pickup_hint: 'استلم من العميل',
+    collect: 'حصّل', with_order: 'فلوس مع الطلب', no_cash: 'مفيش فلوس', paid: 'مدفوع',
+    pieces: 'قطع', call: 'اتصال', whatsapp: 'واتساب', navigate: 'روح',
+    slide_delivery: 'اسحب للتسليم', slide_pickup: 'اسحب للاستلام', slide_hint: '← اسحب',
+    problem: 'مشكلة', done: 'تم', failed: 'مشكلة', undo: 'رجوع', collected: 'استلمت {amount}',
+    stop_x_of_y: 'طلب {x} من {y}', how_much: 'استلمت كام؟',
+    photo: 'صوّر', photo_ready: 'الصورة جاهزة', confirm: 'تأكيد', back: 'رجوع',
+    what_happened: 'إيه اللي حصل؟',
+    r_no_answer: 'مش بيرد', r_wrong_address: 'العنوان غلط', r_refused: 'رفض',
+    r_postponed: 'أجّل', r_closed: 'مقفول', r_other: 'سبب تاني', type_reason: 'اكتب السبب',
+    all_done: 'خلصت كله!', cash_with_you: 'الفلوس اللي معاك', review: 'راجع الطلبات',
+    no_orders: 'مفيش طلبات النهارده', no_orders_sub: 'اضغط تحديث عشان تشوف تاني',
+    reorder: 'رتّب من مكاني', reorder_q: 'أرتّب الطلبات الباقية من مكانك دلوقتي؟',
+    reordered: 'اترتبت', gps_wait: 'شغّل الـ GPS واستنى ثانية', updated: 'اتحدثت',
+    logout_q: 'تسجيل خروج؟', logout: 'خروج', saved: 'اتسجل', language: 'اللغة',
+    cheer: ['عاش يا بطل! 💪', 'تمام كده! 👏', 'جامد! 🔥', 'كمّل كده! 🚀'],
+    noted: 'اتسجل. اللي بعده 👍', total: 'الطلبات', back_to_list: 'رجوع',
+    ops: 'لوحة الأوبريشن', enter_key: 'ادخل مفتاح الدخول', login: 'دخول',
+    tab_stops: 'الطلبات', tab_drivers: 'السواقين',
+    new_stop: 'طلب جديد', paste_excel: 'لصق من Excel', optimize: 'أحسن مسار', open_gmaps: 'افتح في جوجل ماب',
+    unassigned: 'طلبات من غير سواق', all_stops: 'كل الطلبات',
+    th_type: 'النوع', th_customer: 'العميل', th_cash: 'تحصيل', th_pieces: 'قطع', th_status: 'الحالة', th_driver: 'السواق',
+    st_pending: 'مستني', st_done: 'تم', st_failed: 'مشكلة',
+    s_stops: 'طلب', s_finished: 'خلص {p}%', s_deliveries: 'تسليم', s_pickups: 'استلام', s_done: 'تم',
+    s_failed: 'مشكلة', s_pieces: 'قطعة', s_cash: 'اتحصّل من المطلوب',
+    empty_day: 'مفيش طلبات في اليوم ده', empty_day_sub: 'اضغط "طلب جديد" أو "لصق من Excel"',
+    f_new: 'طلب جديد', f_edit: 'تعديل: {name}', f_link: 'لينك جوجل ماب (أو الإحداثيات)', f_check: 'تحقق',
+    f_searching: 'بدوّر…', f_found: 'لقيت المكان: {c}', f_view: 'شوفه',
+    f_name: 'اسم العميل *', f_phone: 'رقم العميل', f_cod: 'مبلغ التحصيل (0 = مفيش)', f_pieces: 'عدد القطع',
+    f_address: 'العنوان (اختياري)', f_notes: 'ملاحظات للسواق', f_notes_ph: 'مثال: الدور التالت، الباب اللي على الشمال',
+    f_driver: 'السواق', f_date: 'التاريخ', f_ref: 'رقم الطلب عندكم (اختياري)', f_dep: 'مرتبط باستلام (اختياري)',
+    f_photos: 'صور', no_driver: '— بدون سواق —', cancel: 'إلغاء', save: 'حفظ', close: 'قفل', upload: 'رفع',
+    imp_title: 'لصق طلبات من Excel / Google Sheets',
+    imp_help: 'انسخ الصفوف بالأعمدة دي بالترتيب (صف العناوين اختياري):',
+    imp_cols: 'النوع (تسليم/استلام) · الاسم · الرقم · لينك الخريطة · التحصيل · القطع · ملاحظات · رقم الطلب',
+    imp_note: 'الطلبات هتتحط للسواق والتاريخ المختارين فوق.',
+    imp_uploading: 'برفع {n}…', imp_ok: 'اترفع {n}', imp_row: 'صف {n}: {e}',
+    d_name: 'الاسم', d_phone: 'الموبايل', d_pin: 'الكود', d_lang: 'لغة التطبيق', d_add: 'إضافة سواق', d_status: 'الحالة',
+    d_active: 'شغال', d_inactive: 'موقوف', d_change_pin: 'تغيير الكود', d_stop: 'إيقاف', d_start: 'تشغيل',
+    d_delete: 'حذف', d_none: 'لسه مفيش سواقين. ضيف أول سواق فوق.', d_new_pin: 'الكود الجديد (4 أرقام أو أكتر)',
+    d_del_q: 'حذف السواق؟ طلباته هتفضل موجودة من غير سواق.', d_added: 'السواق اتضاف', d_changed: 'اتغير',
+    d_help: 'السواق يفتح {url} على موبايله ويدخل برقمه والكود. من كروم: ⋮ ← "إضافة إلى الشاشة الرئيسية".',
+    del_stop_q: 'حذف الطلب؟', moved: 'اتنقل', opt_osrm: 'اترتب بالطرق الحقيقية (~{m} دقيقة)',
+    opt_straight: 'اترتب (~{km} كم خط مستقيم)', no_pending: 'مفيش طلبات مستنية', reset: 'رجّعه مستني',
+    edit: 'تعديل', delete: 'حذف', proof: 'صورة الإثبات', refresh: 'تحديث',
+  },
+
+  ur: {
+    app_name: 'میرے آرڈر', app_tag: 'آپ کے سارے آرڈر ایک جگہ',
+    phone: 'موبائل نمبر', pin: 'پن کوڈ', start: 'شروع کریں',
+    hello_m: 'صبح بخیر، {name}', hello_e: 'شام بخیر، {name}',
+    delivery: 'ڈلیوری', pickup: 'پک اپ',
+    delivery_hint: 'گاہک کو دیں', pickup_hint: 'گاہک سے لیں',
+    collect: 'رقم لیں', with_order: 'آرڈر کے ساتھ رقم', no_cash: 'کوئی رقم نہیں', paid: 'ادا شدہ',
+    pieces: 'پیس', call: 'کال', whatsapp: 'واٹس ایپ', navigate: 'چلیں',
+    slide_delivery: 'ڈلیوری کیلئے سلائیڈ کریں', slide_pickup: 'پک اپ کیلئے سلائیڈ کریں', slide_hint: '← سلائیڈ',
+    problem: 'مسئلہ', done: 'مکمل', failed: 'مسئلہ', undo: 'واپس', collected: 'وصول: {amount}',
+    stop_x_of_y: 'آرڈر {x} از {y}', how_much: 'کتنی رقم ملی؟',
+    photo: 'تصویر لیں', photo_ready: 'تصویر تیار', confirm: 'تصدیق کریں', back: 'واپس',
+    what_happened: 'کیا ہوا؟',
+    r_no_answer: 'جواب نہیں', r_wrong_address: 'غلط پتہ', r_refused: 'انکار',
+    r_postponed: 'بعد میں', r_closed: 'بند ہے', r_other: 'کچھ اور', type_reason: 'وجہ لکھیں',
+    all_done: 'سب مکمل!', cash_with_you: 'آپ کے پاس رقم', review: 'آرڈر دیکھیں',
+    no_orders: 'آج کوئی آرڈر نہیں', no_orders_sub: 'دوبارہ دیکھنے کیلئے ریفریش دبائیں',
+    reorder: 'میری جگہ سے ترتیب', reorder_q: 'باقی آرڈر آپ کی موجودہ جگہ سے ترتیب دیں؟',
+    reordered: 'راستہ اپڈیٹ ہو گیا', gps_wait: 'GPS آن کریں اور تھوڑا انتظار کریں', updated: 'اپڈیٹ ہو گیا',
+    logout_q: 'لاگ آؤٹ کریں؟', logout: 'لاگ آؤٹ', saved: 'محفوظ ہو گیا', language: 'زبان',
+    cheer: ['شاباش! 💪', 'بہت خوب! 👏', 'زبردست! 🔥', 'جاری رکھیں! 🚀'],
+    noted: 'محفوظ ہو گیا۔ اگلا آرڈر 👍', total: 'آرڈر', back_to_list: 'واپس',
+    ops: 'آپریشن پینل', enter_key: 'رسائی کلید درج کریں', login: 'لاگ ان',
+    tab_stops: 'آرڈر', tab_drivers: 'ڈرائیور',
+    new_stop: 'نیا آرڈر', paste_excel: 'Excel سے پیسٹ', optimize: 'بہترین راستہ', open_gmaps: 'گوگل میپ میں کھولیں',
+    unassigned: 'بغیر ڈرائیور کے آرڈر', all_stops: 'تمام آرڈر',
+    th_type: 'قسم', th_customer: 'گاہک', th_cash: 'رقم', th_pieces: 'پیس', th_status: 'حالت', th_driver: 'ڈرائیور',
+    st_pending: 'باقی', st_done: 'مکمل', st_failed: 'مسئلہ',
+    s_stops: 'آرڈر', s_finished: '{p}% مکمل', s_deliveries: 'ڈلیوری', s_pickups: 'پک اپ', s_done: 'مکمل',
+    s_failed: 'مسئلے', s_pieces: 'پیس', s_cash: 'مطلوبہ میں سے وصول',
+    empty_day: 'اس دن کوئی آرڈر نہیں', empty_day_sub: '"نیا آرڈر" یا "Excel سے پیسٹ" دبائیں',
+    f_new: 'نیا آرڈر', f_edit: 'ترمیم: {name}', f_link: 'گوگل میپ لنک (یا کوآرڈینیٹس)', f_check: 'چیک کریں',
+    f_searching: 'تلاش…', f_found: 'جگہ مل گئی: {c}', f_view: 'دیکھیں',
+    f_name: 'گاہک کا نام *', f_phone: 'گاہک کا نمبر', f_cod: 'وصولی کی رقم (0 = نہیں)', f_pieces: 'پیس کی تعداد',
+    f_address: 'پتہ (اختیاری)', f_notes: 'ڈرائیور کیلئے نوٹ', f_notes_ph: 'مثال: تیسری منزل، بائیں دروازہ',
+    f_driver: 'ڈرائیور', f_date: 'تاریخ', f_ref: 'آپ کا آرڈر نمبر (اختیاری)', f_dep: 'پک اپ سے منسلک (اختیاری)',
+    f_photos: 'تصاویر', no_driver: '— بغیر ڈرائیور —', cancel: 'منسوخ', save: 'محفوظ کریں', close: 'بند کریں', upload: 'اپلوڈ',
+    imp_title: 'Excel / Google Sheets سے آرڈر پیسٹ کریں',
+    imp_help: 'ان کالموں کے ساتھ قطاریں اسی ترتیب میں کاپی کریں (ہیڈر اختیاری):',
+    imp_cols: 'قسم (ڈلیوری/پک اپ) · نام · نمبر · نقشہ لنک · رقم · پیس · نوٹ · آرڈر نمبر',
+    imp_note: 'آرڈر اوپر منتخب ڈرائیور اور تاریخ میں جائیں گے۔',
+    imp_uploading: '{n} اپلوڈ ہو رہے ہیں…', imp_ok: '{n} اپلوڈ ہو گئے', imp_row: 'قطار {n}: {e}',
+    d_name: 'نام', d_phone: 'موبائل', d_pin: 'پن', d_lang: 'ایپ کی زبان', d_add: 'ڈرائیور شامل کریں', d_status: 'حالت',
+    d_active: 'فعال', d_inactive: 'بند', d_change_pin: 'پن تبدیل کریں', d_stop: 'بند کریں', d_start: 'فعال کریں',
+    d_delete: 'حذف', d_none: 'ابھی کوئی ڈرائیور نہیں۔ اوپر پہلا ڈرائیور شامل کریں۔', d_new_pin: 'نیا پن (کم از کم 4 ہندسے)',
+    d_del_q: 'ڈرائیور حذف کریں؟ اس کے آرڈر بغیر ڈرائیور کے رہیں گے۔', d_added: 'ڈرائیور شامل ہو گیا', d_changed: 'تبدیل ہو گیا',
+    d_help: 'ڈرائیور اپنے فون پر {url} کھولے اور موبائل نمبر اور پن سے لاگ ان کرے۔ کروم میں: ⋮ ← "ہوم اسکرین پر شامل کریں"۔',
+    del_stop_q: 'یہ آرڈر حذف کریں؟', moved: 'منتقل ہو گیا', opt_osrm: 'اصل سڑکوں سے ترتیب (~{m} منٹ)',
+    opt_straight: 'ترتیب ہو گئی (~{km} کلومیٹر سیدھا)', no_pending: 'کوئی باقی آرڈر نہیں', reset: 'دوبارہ باقی کریں',
+    edit: 'ترمیم', delete: 'حذف', proof: 'ثبوت کی تصویر', refresh: 'ریفریش',
+  },
+};
+
+const FAIL_CODES = ['no_answer', 'wrong_address', 'refused', 'postponed', 'closed'];
+
+const CURRENCIES = {
+  EGP: { en: 'EGP', ar: 'ج.م', ur: 'پاؤنڈ' },
+  SAR: { en: 'SAR', ar: 'ر.س', ur: 'ریال' },
+  AED: { en: 'AED', ar: 'د.إ', ur: 'درہم' },
+  KWD: { en: 'KWD', ar: 'د.ك', ur: 'دینار' },
+  QAR: { en: 'QAR', ar: 'ر.ق', ur: 'ریال' },
+  OMR: { en: 'OMR', ar: 'ر.ع', ur: 'ریال' },
+  BHD: { en: 'BHD', ar: 'د.ب', ur: 'دینار' },
+  PKR: { en: 'PKR', ar: 'روبية', ur: 'روپے' },
+};
+
+function guessLang() {
+  const saved = localStorage.getItem('lang');
+  if (I18N[saved]) return saved;
+  const nav = (navigator.language || 'ar').slice(0, 2);
+  return I18N[nav] ? nav : 'ar';
+}
+
+let LANG = guessLang();
+let CURRENCY = localStorage.getItem('currency') || 'EGP';
+
+function t(key, vars = {}) {
+  let s = I18N[LANG][key] ?? I18N.ar[key] ?? key;
+  if (typeof s === 'string') s = s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
+  return s;
+}
+
+function fmtNum(n) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function fmtMoney(n) {
+  const c = CURRENCIES[CURRENCY]?.[LANG] || CURRENCY;
+  return `${fmtNum(Math.round((Number(n) || 0) * 100) / 100)} ${c}`;
+}
+function setCurrency(c) { if (c) { CURRENCY = c; localStorage.setItem('currency', c); } }
+
+/** سبب الفشل: لو كود معروف نترجمه، غير كده نعرضه زي ما هو */
+function reasonLabel(r) { return FAIL_CODES.includes(r) ? t(`r_${r}`) : r; }
+
+function loadUrduFont() {
+  if (document.getElementById('urdu-font')) return;
+  for (const w of ['400', '700']) {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = `/vendor/urdu/${w}.css`;
+    if (w === '400') l.id = 'urdu-font';
+    document.head.appendChild(l);
+  }
+}
+
+function applyI18n(root = document) {
+  root.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  root.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+  root.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); el.setAttribute('aria-label', el.title); });
+}
+
+function setLang(l, { silent = false } = {}) {
+  if (!I18N[l]) return;
+  LANG = l;
+  localStorage.setItem('lang', l);
+  document.documentElement.lang = l;
+  document.documentElement.dir = LANG_INFO[l].dir;
+  if (l === 'ur') loadUrduFont();
+  applyI18n();
+  if (!silent) document.dispatchEvent(new CustomEvent('langchange', { detail: l }));
+}
+
+/** fetch بيبعت اللغة للسيرفر عشان رسايل الأخطاء تيجي بنفس اللغة */
+function langHeaders() { return { 'X-Lang': LANG }; }

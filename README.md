@@ -44,8 +44,18 @@ docker run -d -p 3000:3000 -e ADMIN_API_KEY=xxxx -v driver-data:/app/data -v dri
 | `GOOGLE_MAPS_API_KEY` | — | اختياري: لو اللينك فيه اسم مكان بس من غير إحداثيات |
 | `WEBHOOK_URL` | — | اختياري: السيستم يبعت لكم إشعار لما حالة الطلب تتغير |
 | `DEPOT_LAT` / `DEPOT_LNG` | — | اختياري: مكان المخزن (نقطة البداية الافتراضية للمسار) |
-| `COUNTRY_CODE` | `20` | كود الدولة لروابط الواتساب |
+| `COUNTRY_CODE` | `20` | كود الدولة لروابط الواتساب (السعودية 966، الإمارات 971، باكستان 92) |
+| `CURRENCY` | `EGP` | العملة: `EGP`, `SAR`, `AED`, `KWD`, `QAR`, `OMR`, `BHD`, `PKR` |
 | `TZ` | `Africa/Cairo` | المنطقة الزمنية لتاريخ "النهارده" |
+
+## اللغات 🌐
+
+التطبيق بـ **3 لغات: English · العربية · اردو**.
+- السواق يختار لغته من شاشة الدخول، أو من زرار اللغة اللي فوق.
+- الأوبريشن يقدر يحدد لغة كل سواق من صفحة السواقين، وبتتطبق أول ما السواق يدخل.
+- لوحة الأوبريشن فيها اختيار لغة كمان.
+- رسايل الأخطاء من الـ API بترجع بلغة الهيدر `X-Lang: en | ar | ur` (الافتراضي العربي).
+- الترجمات كلها في `public/i18n.js` (الشاشات) و `src/messages.js` (أخطاء السيرفر).
 
 ## الفكرة الأساسية: الطلب = نقطة (Stop)
 
@@ -64,6 +74,7 @@ docker run -d -p 3000:3000 -e ADMIN_API_KEY=xxxx -v driver-data:/app/data -v dri
 | `external_ref` | رقم الطلب في السيستم بتاعكم |
 | `depends_on` أو `depends_on_ref` | لو الطلب تسليم لحاجة لازم تتستلم الأول: رقم نقطة الاستلام. المسار هيخلّي الاستلام قبل التسليم دايمًا |
 | `status` | `pending` مستني / `done` تم / `failed` مشكلة (ومعاها `fail_reason`) |
+| `fail_reason` | كود ثابت: `no_answer` · `wrong_address` · `refused` · `postponed` · `closed`، أو نص حر لو السواق كتب سبب تاني |
 | `collected_amount`, `proof_photo`, `completed_at` | السواق بيملاها وقت التسليم |
 | `seq` | الترتيب في المسار |
 
@@ -93,8 +104,8 @@ X-API-Key: <ADMIN_API_KEY>
 | | |
 |---|---|
 | `GET /api/drivers` | كل السواقين |
-| `POST /api/drivers` | `{ "name", "phone", "pin" }` |
-| `PATCH /api/drivers/:id` | `{ "name"?, "phone"?, "pin"?, "active"? }` |
+| `POST /api/drivers` | `{ "name", "phone", "pin", "lang"?: "ar" \| "en" \| "ur" }` |
+| `PATCH /api/drivers/:id` | `{ "name"?, "phone"?, "pin"?, "active"?, "lang"? }` |
 | `DELETE /api/drivers/:id` | طلباته بتفضل موجودة من غير سواق |
 
 ### الطلبات

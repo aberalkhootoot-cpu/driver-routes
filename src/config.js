@@ -20,6 +20,8 @@ const config = {
       : null,
   // كود الدولة لأرقام الواتساب (مصر = 20)
   countryCode: process.env.COUNTRY_CODE || '20',
+  // العملة (EGP, SAR, AED, KWD, QAR, OMR, BHD, PKR ...)
+  currency: (process.env.CURRENCY || 'EGP').toUpperCase(),
 };
 
 module.exports = config;
