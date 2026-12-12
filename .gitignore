@@ -3,3 +3,7 @@ data/
 uploads/*
 !uploads/.gitkeep
 .env
+android/build/
+android/keystore/
+android/*.apk
+android/*.idsig

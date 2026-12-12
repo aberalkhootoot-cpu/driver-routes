@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: system-ui, sans-serif; background: linear-gradient(160deg, #0d47a1, #1e293b); color: #fff; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card { width: 100%; max-width: 420px; background: #fff; color: #0f172a; border-radius: 24px; padding: 28px 22px; box-shadow: 0 20px 50px rgba(0,0,0,.35); text-align: center; }
+  .logo { width: 72px; height: 72px; margin: 0 auto 12px; }
+  .langs { display: flex; gap: 8px; justify-content: center; margin-bottom: 18px; }
+  .langs button { border: 2px solid #e2e8f0; background: #f8fafc; border-radius: 999px; padding: 8px 14px; font-size: 15px; font-weight: 700; }
+  .langs button.on { border-color: #0d47a1; background: #e8f0fe; color: #0d47a1; }
+  h1 { font-size: 22px; margin: 4px 0 6px; }
+  p { color: #475569; margin: 0 0 18px; font-size: 15px; line-height: 1.6; }
+  .err { background: #fef2f2; color: #b91c1c; border-radius: 14px; padding: 12px; font-weight: 700; margin-bottom: 16px; display: none; }
+  input { width: 100%; font-size: 17px; padding: 15px; border: 2px solid #cbd5e1; border-radius: 14px; direction: ltr; text-align: left; }
+  input:focus { outline: none; border-color: #0d47a1; }
+  .btn { width: 100%; border: 0; border-radius: 16px; padding: 16px; font-size: 18px; font-weight: 800; margin-top: 12px; }
+  .main { background: #0d47a1; color: #fff; }
+  .ghost { background: #f1f5f9; color: #0f172a; }
+</style>
+</head>
+<body>
+<div class="card">
+  <svg class="logo" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#0d47a1"/><path d="M256 92c-66 0-120 54-120 120 0 90 120 208 120 208s120-118 120-208c0-66-54-120-120-120zm0 168a48 48 0 1 1 0-96 48 48 0 0 1 0 96z" fill="#fff"/></svg>
+  <div class="langs">
+    <button data-l="en">English</button><button data-l="ar">العربية</button><button data-l="ur">اردو</button>
+  </div>
+  <div class="err" id="err"></div>
+  <h1 id="title"></h1>
+  <p id="hint"></p>
+  <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://example.com">
+  <button class="btn main" id="save"></button>
+  <button class="btn ghost" id="retry"></button>
+</div>
+<script>
+  var T = {
+    en: { dir: 'ltr', title: 'Server address', hint: 'Enter the link your company gave you. You do this once only.', save: 'Save & open', retry: 'Try again', err: 'Cannot reach the server. Check the internet, then try again.' },
+    ar: { dir: 'rtl', title: 'عنوان السيرفر', hint: 'اكتب اللينك اللي الشركة إدتهولك. ده بيتعمل مرة واحدة بس.', save: 'حفظ وفتح', retry: 'حاول تاني', err: 'مش قادر أوصل للسيرفر. اتأكد من النت وحاول تاني.' },
+    ur: { dir: 'rtl', title: 'سرور کا پتہ', hint: 'کمپنی کا دیا ہوا لنک لکھیں۔ یہ صرف ایک بار کرنا ہے۔', save: 'محفوظ کریں اور کھولیں', retry: 'دوبارہ کوشش کریں', err: 'سرور تک نہیں پہنچ سکے۔ انٹرنیٹ چیک کریں اور دوبارہ کوشش کریں۔' }
+  };
+  var hasErr = location.search.indexOf('err=1') >= 0;
+  var app = window.AndroidApp;
+  var current = app ? app.getServer() : '';
+  function setLang(l) {
+    var t = T[l] || T.ar;
+    try { localStorage.setItem('setup_lang', l); } catch (e) {}
+    document.documentElement.lang = l; document.documentElement.dir = t.dir;
+    ['title', 'hint', 'save', 'retry'].forEach(function (k) { document.getElementById(k).textContent = t[k]; });
+    var e = document.getElementById('err'); e.textContent = t.err; e.style.display = hasErr ? 'block' : 'none';
+    document.querySelectorAll('.langs button').forEach(function (b) { b.className = b.getAttribute('data-l') === l ? 'on' : ''; });
+  }
+  document.querySelectorAll('.langs button').forEach(function (b) { b.onclick = function () { setLang(b.getAttribute('data-l')); }; });
+  var saved = null; try { saved = localStorage.getItem('setup_lang'); } catch (e) {}
+  setLang(saved || (navigator.language || 'ar').slice(0, 2));
+  document.getElementById('url').value = current;
+  document.getElementById('retry').style.display = current ? 'block' : 'none';
+  document.getElementById('save').onclick = function () {
+    var v = document.getElementById('url').value.trim();
+    if (!v) { document.getElementById('url').focus(); return; }
+    if (app) app.setServer(v);
+  };
+  document.getElementById('retry').onclick = function () { if (app) app.retry(); };
+</script>
+</body>
+</html>

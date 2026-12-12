@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">My Orders</string>
+    <string name="choose_photo">Photo</string>
+    <string name="no_app">No app to open this</string>
+</resources>

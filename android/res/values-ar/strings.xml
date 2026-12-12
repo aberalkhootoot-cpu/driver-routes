@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">طلباتي</string>
+    <string name="choose_photo">صورة</string>
+    <string name="no_app">مفيش تطبيق يفتح ده</string>
+</resources>
