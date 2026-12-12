@@ -211,3 +211,16 @@ scripts/seed.js      بيانات تجريبية
   ```
 - أول بناء بيعمل مفتاح توقيع في `android/keystore/` (مش بيترفع على git). **احتفظ بيه:** أي تحديث للتطبيق لازم يتوقّع بنفس المفتاح، وإلا السواق هيضطر يمسح التطبيق وينزّله تاني. لبناء بمفتاح موجود: `KEYSTORE=/path/release.jks KS_PASS=... ./android/build.sh`.
 - لما تعمل تحديث، زوّد `versionCode` في `android/AndroidManifest.xml`.
+
+## التشغيل على سيرفر (Oracle Cloud Always Free أو أي Ubuntu)
+فولدر `deploy/` فيه كل حاجة: Docker Compose للتطبيق، وCaddy بيعمل HTTPS لوحده.
+1. افتح البورتات 80 و443 في الـ Security List بتاعة الشبكة في Oracle.
+2. اعمل دومين مجاني من duckdns.org ووجّهه على IP السيرفر.
+3. على السيرفر:
+   ```bash
+   git clone https://github.com/aberalkhootoot-cpu/driver-routes.git
+   cd driver-routes
+   CURRENCY=EGP COUNTRY_CODE=20 bash deploy/install.sh NAME.duckdns.org
+   ```
+   السكربت بيثبّت Docker، ويفتح البورتات في فايروول السيرفر، ويعمل `.env` بمفتاح أدمن عشوائي، ويشغّل كل حاجة. في الآخر بيطبع لينك التطبيق ومفتاح الأدمن.
+4. للتحديث بعد كده: `bash deploy/update.sh`. البيانات في `data/` والصور في `uploads/` مش بتتمسح.

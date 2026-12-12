@@ -3,3 +3,5 @@ data
 uploads
 .env
 .git
+android
+deploy

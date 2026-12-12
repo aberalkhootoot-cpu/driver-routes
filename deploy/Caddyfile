@@ -1,0 +1,5 @@
+# Caddy بيعمل شهادة HTTPS لوحده ويجددها.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:3000
+}
