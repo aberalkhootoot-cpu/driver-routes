@@ -1,0 +1,48 @@
+# النشر على Cloudflare Workers أوتوماتيك مع كل تحديث على main.
+# Secrets المطلوبة (GitHub ← Settings ← Secrets and variables ← Actions):
+#   CLOUDFLARE_API_TOKEN  (إجباري)
+#   ADMIN_API_KEY         (إجباري: باسورد لوحة الأوبريشن)
+#   CLOUDFLARE_ACCOUNT_ID (اختياري)
+name: Deploy to Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Check secrets
+        env:
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Add the CLOUDFLARE_API_TOKEN secret"; exit 1; }
+          [ ${#ADMIN_API_KEY} -ge 8 ] || { echo "::error::Add the ADMIN_API_KEY secret (8+ characters)"; exit 1; }
+      - name: Create database and photo storage (first time only)
+        run: node scripts/cf-provision.js
+      - name: Deploy
+        run: npm run cf:deploy
+      - name: Set admin key
+        env:
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+        run: printf '%s' "$ADMIN_API_KEY" | npx wrangler secret put ADMIN_API_KEY

@@ -271,7 +271,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   // ---------------- auth ----------------
   async function requireAdmin(c, next) {
     const key = c.req.header('x-api-key') || bearer(c);
-    if (!key || !safeEqual(key, config.adminApiKey)) throw new HttpError(401, 'مفتاح API غلط');
+    if (!key || !config.adminApiKey || !safeEqual(key, config.adminApiKey)) throw new HttpError(401, 'مفتاح API غلط');
     await next();
   }
 

@@ -8,7 +8,12 @@ let app;
 
 export default {
   fetch(request, env, ctx) {
-    if (!app) app = createApp({ db: d1Db(env.DB), files: kvFiles(env.PHOTOS), config: makeConfig(env) });
+    if (!app) {
+      const config = makeConfig(env);
+      // على Cloudflare لازم ADMIN_API_KEY يتحط كـ secret، ولحد ما يتحط لوحة الأوبريشن مقفولة.
+      if (!env.ADMIN_API_KEY) config.adminApiKey = null;
+      app = createApp({ db: d1Db(env.DB), files: kvFiles(env.PHOTOS), config });
+    }
     return app.fetch(request, env, ctx);
   },
 };
