@@ -7,3 +7,6 @@ android/build/
 android/keystore/
 android/*.apk
 android/*.idsig
+.dev.vars
+.wrangler/
+dist/

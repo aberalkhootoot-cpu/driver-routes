@@ -1,27 +1,31 @@
 {
   "name": "driver-routes",
   "version": "1.0.0",
-  "description": "تطبيق بسيط لترتيب مسار السواق (تسليم واستلام) مع API",
+  "description": "تطبيق بسيط لترتيب مسار السواق (تسليم واستلام) مع API. بيشتغل على Cloudflare Workers أو Node.",
   "main": "src/server.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server.js",
     "dev": "node --env-file-if-exists=.env --watch --disable-warning=ExperimentalWarning src/server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
-    "seed": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/seed.js"
+    "seed": "node --env-file-if-exists=.env scripts/seed.js",
+    "cf:dev": "node scripts/build-assets.js && wrangler dev",
+    "cf:deploy": "node scripts/build-assets.js && wrangler deploy",
+    "build:assets": "node scripts/build-assets.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
     "@fontsource/cairo": "^5.3.1",
     "@fontsource/noto-nastaliq-urdu": "^5.3.1",
-    "express": "^4.22.3",
-    "leaflet": "^1.9.4",
-    "multer": "^2.5.0"
+    "@hono/node-server": "^2.1.11",
+    "hono": "^5.0.2",
+    "leaflet": "^1.9.4"
   },
   "engines": {
     "node": ">=22.13"
   },
   "private": true,
   "devDependencies": {
-    "lucide-static": "^1.90.0"
+    "lucide-static": "^1.90.0",
+    "wrangler": "^4.173.1"
   }
 }

@@ -1,15 +1,17 @@
 'use strict';
-const crypto = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
-const express = require('express');
-const multer = require('multer');
+/**
+ * الـ API كله (Hono). نفس الكود بيشتغل على Node (src/server.js) وعلى Cloudflare Workers (src/worker.js).
+ * db: get/all/run/batch (async)، files: put/get للصور.
+ */
+const { Hono } = require('hono');
 const { resolveMapsLink } = require('./lib/maps-link');
 const { optimizeRoute } = require('./lib/optimize');
 const { LANGS, translate, requestLang } = require('./messages');
 
 const STOP_TYPES = ['delivery', 'pickup'];
 const STATUSES = ['pending', 'done', 'failed'];
+const MAX_FILE = 10 * 1024 * 1024;
+const UPLOAD_NAME = /^\d+-[0-9a-f]{12}\.(jpe?g|png|webp|heic|gif)$/;
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -22,42 +24,50 @@ function todayIn(tz) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
-function safeEqual(a, b) {
-  const x = Buffer.from(String(a));
-  const y = Buffer.from(String(b));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
+function randomHex(bytes) {
+  const a = crypto.getRandomValues(new Uint8Array(bytes));
+  return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function createApp({ db, config, fetchImpl = fetch }) {
-  const app = express();
-  const tz = config.timezone || process.env.TZ || 'Africa/Cairo';
-  const today = () => todayIn(tz);
+/** مقارنة نصين بوقت ثابت (عشان محدش يخمّن المفتاح من سرعة الرد). */
+function safeEqual(a, b) {
+  const x = new TextEncoder().encode(String(a));
+  const y = new TextEncoder().encode(String(b));
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
 
-  fs.mkdirSync(config.uploadsDir, { recursive: true });
-  const upload = multer({
-    storage: multer.diskStorage({
-      destination: config.uploadsDir,
-      filename: (_req, file, cb) => {
-        const ext = (path.extname(file.originalname || '').toLowerCase().match(/^\.(jpe?g|png|webp|heic|gif)$/) || ['.jpg'])[0];
-        cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
-      },
-    }),
-    limits: { fileSize: 10 * 1024 * 1024, files: 10 },
-    fileFilter: (_req, file, cb) =>
-      file.mimetype.startsWith('image/') ? cb(null, true) : cb(new HttpError(400, 'مسموح بالصور بس')),
-  });
-  const fileUrl = (f) => `/uploads/${f.filename}`;
+/** بيقرا الطلب: JSON أو فورم فيه صور. */
+async function readInput(c) {
+  const ct = (c.req.header('content-type') || '').toLowerCase();
+  if (ct.includes('multipart/form-data') || ct.includes('application/x-www-form-urlencoded')) {
+    let fd;
+    try { fd = await c.req.formData(); } catch { throw new HttpError(400, 'مشكلة في رفع الصور: bad form data'); }
+    const body = {};
+    const files = {};
+    for (const [k, v] of fd.entries()) {
+      if (typeof v === 'string') body[k] = v;
+      else if (v && v.size) (files[k] ||= []).push(v);
+    }
+    return { body, files };
+  }
+  const text = await c.req.text();
+  if (!text.trim()) return { body: {}, files: {} };
+  try {
+    const body = JSON.parse(text);
+    return { body: body && typeof body === 'object' ? body : {}, files: {} };
+  } catch { throw new HttpError(400, 'JSON غلط'); }
+}
 
-  app.use(express.json({ limit: '2mb' }));
+function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
+  const app = new Hono();
+  const today = () => todayIn(config.timezone || 'Africa/Cairo');
 
   // ---------------- helpers ----------------
-  const q = {
-    driverById: db.prepare('SELECT * FROM drivers WHERE id = ?'),
-    driverByPhone: db.prepare('SELECT * FROM drivers WHERE phone = ?'),
-    stopById: db.prepare('SELECT * FROM stops WHERE id = ?'),
-    stopByRef: db.prepare('SELECT id FROM stops WHERE external_ref = ? ORDER BY id DESC LIMIT 1'),
-    session: db.prepare('SELECT * FROM sessions WHERE token = ?'),
-  };
+  const driverById = (id) => db.get('SELECT * FROM drivers WHERE id = ?', id);
+  const driverByPhone = (phone) => db.get('SELECT * FROM drivers WHERE phone = ?', phone);
+  const stopById = (id) => db.get('SELECT * FROM stops WHERE id = ?', id);
 
   function serializeStop(s) {
     if (!s) return s;
@@ -69,23 +79,45 @@ function createApp({ db, config, fetchImpl = fetch }) {
     };
   }
 
-  function notify(event, data) {
+  /** شغل في الخلفية بعد ما الرد يتبعت (Cloudflare محتاج waitUntil). */
+  function background(c, promise) {
+    const safe = promise.catch((e) => console.warn(`[background] ${e.message}`));
+    try { c.executionCtx.waitUntil(safe); } catch { /* Node */ }
+  }
+
+  function notify(c, event, data) {
     if (!config.webhookUrl) return;
-    fetchImpl(config.webhookUrl, {
+    background(c, fetchImpl(config.webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ event, at: new Date().toISOString(), data }),
-    }).catch((e) => console.warn(`[webhook] ${e.message}`));
+    }));
   }
 
-  function resolveDriverId(input) {
+  async function saveFiles(list = [], max = 10) {
+    if (list.length > max) throw new HttpError(400, 'مشكلة في رفع الصور: Too many files');
+    for (const f of list) {
+      if (!String(f.type || '').startsWith('image/')) throw new HttpError(400, 'مسموح بالصور بس');
+      if (f.size > MAX_FILE) throw new HttpError(400, 'مشكلة في رفع الصور: File too large');
+    }
+    const urls = [];
+    for (const f of list) {
+      const ext = (String(f.name || '').toLowerCase().match(/\.(jpe?g|png|webp|heic|gif)$/) || ['.jpg'])[0];
+      const name = `${Date.now()}-${randomHex(6)}${ext}`;
+      await files.put(name, await f.arrayBuffer(), f.type);
+      urls.push(`/uploads/${name}`);
+    }
+    return urls;
+  }
+
+  async function resolveDriverId(input) {
     if (input.driver_id !== undefined && input.driver_id !== null && input.driver_id !== '') {
-      const d = q.driverById.get(Number(input.driver_id));
+      const d = await driverById(Number(input.driver_id));
       if (!d) throw new HttpError(400, 'السواق مش موجود');
       return d.id;
     }
     if (input.driver_phone) {
-      const d = q.driverByPhone.get(digits(input.driver_phone));
+      const d = await driverByPhone(digits(input.driver_phone));
       if (!d) throw new HttpError(400, 'مفيش سواق بالرقم ده');
       return d.id;
     }
@@ -93,8 +125,8 @@ function createApp({ db, config, fetchImpl = fetch }) {
   }
 
   async function resolveLocation(input) {
-    const lat = input.lat !== undefined && input.lat !== '' ? Number(input.lat) : NaN;
-    const lng = input.lng !== undefined && input.lng !== '' ? Number(input.lng) : NaN;
+    const lat = input.lat !== undefined && input.lat !== '' && input.lat !== null ? Number(input.lat) : NaN;
+    const lng = input.lng !== undefined && input.lng !== '' && input.lng !== null ? Number(input.lng) : NaN;
     if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
     if (input.maps_url) {
       try {
@@ -137,13 +169,15 @@ function createApp({ db, config, fetchImpl = fetch }) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'التاريخ لازم يكون YYYY-MM-DD');
       f.date = d;
     }
-    const driverId = resolveDriverId(input);
+    const driverId = await resolveDriverId(input);
     if (driverId !== undefined) f.driver_id = driverId;
 
     if (input.depends_on !== undefined || input.depends_on_ref !== undefined) {
       let dep = input.depends_on ? Number(input.depends_on) : null;
-      if (!dep && input.depends_on_ref) dep = q.stopByRef.get(String(input.depends_on_ref))?.id ?? null;
-      if (dep && !q.stopById.get(dep)) throw new HttpError(400, 'الطلب المرتبط (depends_on) مش موجود');
+      if (!dep && input.depends_on_ref) {
+        dep = (await db.get('SELECT id FROM stops WHERE external_ref = ? ORDER BY id DESC LIMIT 1', String(input.depends_on_ref)))?.id ?? null;
+      }
+      if (dep && !(await stopById(dep))) throw new HttpError(400, 'الطلب المرتبط (depends_on) مش موجود');
       f.depends_on = dep;
     }
 
@@ -158,28 +192,29 @@ function createApp({ db, config, fetchImpl = fetch }) {
     return f;
   }
 
-  function insertStop(f) {
+  async function insertStop(f) {
     const cols = Object.keys(f);
-    const r = db
-      .prepare(`INSERT INTO stops (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`)
-      .run(...cols.map((c) => f[c]));
-    return q.stopById.get(Number(r.lastInsertRowid));
+    const r = await db.run(
+      `INSERT INTO stops (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
+      ...cols.map((k) => f[k]),
+    );
+    return stopById(r.lastId);
   }
 
-  function updateStop(id, f) {
+  async function updateStop(id, f) {
     const cols = Object.keys(f);
     if (cols.length) {
-      db.prepare(`UPDATE stops SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`)
-        .run(...cols.map((c) => f[c]), id);
+      await db.run(
+        `UPDATE stops SET ${cols.map((k) => `${k} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`,
+        ...cols.map((k) => f[k]), id,
+      );
     }
-    return q.stopById.get(id);
+    return stopById(id);
   }
 
-  function routeStops(driverId, date) {
-    return db
-      .prepare('SELECT * FROM stops WHERE driver_id = ? AND date = ? ORDER BY seq IS NULL, seq, id')
-      .all(driverId, date)
-      .map(serializeStop);
+  async function routeStops(driverId, date) {
+    const rows = await db.all('SELECT * FROM stops WHERE driver_id = ? AND date = ? ORDER BY seq IS NULL, seq, id', driverId, date);
+    return rows.map(serializeStop);
   }
 
   function summary(stops) {
@@ -202,9 +237,9 @@ function createApp({ db, config, fetchImpl = fetch }) {
     return `https://www.google.com/maps/dir/?api=1&destination=${last.lat},${last.lng}${way ? `&waypoints=${encodeURIComponent(way)}` : ''}&travelmode=driving`;
   }
 
-  function routePayload(driverId, date) {
-    const stops = routeStops(driverId, date);
-    const d = q.driverById.get(driverId);
+  async function routePayload(driverId, date) {
+    const stops = await routeStops(driverId, date);
+    const d = await driverById(driverId);
     return {
       driver: d ? { id: d.id, name: d.name, phone: d.phone } : null,
       date,
@@ -215,7 +250,7 @@ function createApp({ db, config, fetchImpl = fetch }) {
   }
 
   async function optimizeFor(driverId, date, start) {
-    const all = db.prepare('SELECT * FROM stops WHERE driver_id = ? AND date = ?').all(driverId, date);
+    const all = await db.all('SELECT * FROM stops WHERE driver_id = ? AND date = ?', driverId, date);
     const finished = all
       .filter((s) => s.status !== 'pending')
       .sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
@@ -223,292 +258,307 @@ function createApp({ db, config, fetchImpl = fetch }) {
     const result = await optimizeRoute(pending, start || config.depot || null, {
       routing: config.routing, osrmUrl: config.osrmUrl, fetchImpl,
     });
-    const setSeq = db.prepare('UPDATE stops SET seq = ? WHERE id = ?');
-    db.exec('BEGIN');
-    try {
-      let n = 1;
-      for (const s of finished) setSeq.run(n++, s.id);
-      for (const id of result.order) setSeq.run(n++, id);
-      db.exec('COMMIT');
-    } catch (e) { db.exec('ROLLBACK'); throw e; }
-    return { ...routePayload(driverId, date), optimization: { source: result.source, cost: result.cost, unit: result.unit } };
+    let n = 1;
+    const updates = [];
+    for (const s of finished) updates.push(['UPDATE stops SET seq = ? WHERE id = ?', [n++, s.id]]);
+    for (const id of result.order) updates.push(['UPDATE stops SET seq = ? WHERE id = ?', [n++, id]]);
+    await db.batch(updates);
+    return { ...(await routePayload(driverId, date)), optimization: { source: result.source, cost: result.cost, unit: result.unit } };
   }
 
-  const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+  const bearer = (c) => (c.req.header('authorization') || '').replace(/^Bearer\s+/i, '');
 
   // ---------------- auth ----------------
-  function requireAdmin(req, _res, next) {
-    const key = req.get('x-api-key') || (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    if (!key || !safeEqual(key, config.adminApiKey)) return next(new HttpError(401, 'مفتاح API غلط'));
-    next();
+  async function requireAdmin(c, next) {
+    const key = c.req.header('x-api-key') || bearer(c);
+    if (!key || !safeEqual(key, config.adminApiKey)) throw new HttpError(401, 'مفتاح API غلط');
+    await next();
   }
 
-  function requireDriver(req, _res, next) {
-    const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    const s = token && q.session.get(token);
-    const d = s && q.driverById.get(s.driver_id);
-    if (!d || !d.active) return next(new HttpError(401, 'سجّل دخول تاني'));
-    req.driver = d;
-    next();
+  async function requireDriver(c, next) {
+    const token = bearer(c);
+    const s = token ? await db.get('SELECT * FROM sessions WHERE token = ?', token) : null;
+    const d = s ? await driverById(s.driver_id) : null;
+    if (!d || !d.active) throw new HttpError(401, 'سجّل دخول تاني');
+    c.set('driver', d);
+    await next();
   }
 
-  function driverStop(req) {
-    const s = q.stopById.get(Number(req.params.id));
-    if (!s || s.driver_id !== req.driver.id) throw new HttpError(404, 'الطلب مش موجود');
+  async function driverStop(c) {
+    const s = await stopById(Number(c.req.param('id')));
+    if (!s || s.driver_id !== c.get('driver').id) throw new HttpError(404, 'الطلب مش موجود');
     return s;
   }
 
   // ---------------- public ----------------
-  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.get('/api/health', (c) => c.json({ ok: true }));
+
+  app.get('/uploads/:name', async (c) => {
+    const name = c.req.param('name');
+    const f = UPLOAD_NAME.test(name) ? await files.get(name) : null;
+    if (!f) return c.text('Not found', 404);
+    return new Response(f.body, {
+      headers: { 'Content-Type': f.contentType, 'Cache-Control': 'private, max-age=604800', 'X-Content-Type-Options': 'nosniff' },
+    });
+  });
+
+  // ---------------- driver app ----------------
+  const drv = new Hono();
+
+  drv.post('/login', async (c) => {
+    const { body } = await readInput(c);
+    const d = await driverByPhone(digits(body.phone));
+    if (!d || !d.active || !safeEqual(d.pin, digits(body.pin))) throw new HttpError(401, 'الرقم أو الكود غلط');
+    const token = randomHex(24);
+    await db.run('INSERT INTO sessions (token, driver_id) VALUES (?, ?)', token, d.id);
+    return c.json({ token, driver: { id: d.id, name: d.name, phone: d.phone, lang: d.lang }, country_code: config.countryCode, currency: config.currency });
+  });
+
+  drv.use('*', requireDriver);
+
+  drv.get('/route', async (c) => {
+    const d = c.get('driver');
+    return c.json({ ...(await routePayload(d.id, c.req.query('date') || today())), country_code: config.countryCode, currency: config.currency });
+  });
+
+  drv.post('/route/optimize', async (c) => {
+    const { body } = await readInput(c);
+    const start = body.lat !== null && body.lat !== undefined && Number.isFinite(+body.lat) && Number.isFinite(+body.lng)
+      ? { lat: +body.lat, lng: +body.lng } : null;
+    return c.json(await optimizeFor(c.get('driver').id, body.date || today(), start));
+  });
+
+  drv.post('/stops/:id/done', async (c) => {
+    const s = await driverStop(c);
+    const { body, files: up } = await readInput(c);
+    const collected = body.collected_amount !== undefined && body.collected_amount !== '' && body.collected_amount !== null
+      ? Number(body.collected_amount) : s.cod_amount;
+    if (!Number.isFinite(collected) || collected < 0) throw new HttpError(400, 'المبلغ غلط');
+    const [proof] = await saveFiles(up.proof, 1);
+    const updated = await updateStop(s.id, {
+      status: 'done',
+      fail_reason: null,
+      collected_amount: collected,
+      proof_photo: proof || s.proof_photo,
+      completed_at: new Date().toISOString(),
+    });
+    notify(c, 'stop.status_changed', serializeStop(updated));
+    return c.json(serializeStop(updated));
+  });
+
+  drv.post('/stops/:id/failed', async (c) => {
+    const s = await driverStop(c);
+    const { body, files: up } = await readInput(c);
+    const reason = String(body.reason ?? '').trim();
+    if (!reason) throw new HttpError(400, 'اختار السبب');
+    const [proof] = await saveFiles(up.proof, 1);
+    const updated = await updateStop(s.id, {
+      status: 'failed',
+      fail_reason: reason,
+      collected_amount: 0,
+      proof_photo: proof || s.proof_photo,
+      completed_at: new Date().toISOString(),
+    });
+    notify(c, 'stop.status_changed', serializeStop(updated));
+    return c.json(serializeStop(updated));
+  });
+
+  drv.post('/stops/:id/undo', async (c) => {
+    const s = await driverStop(c);
+    const updated = await updateStop(s.id, { status: 'pending', fail_reason: null, collected_amount: null, completed_at: null });
+    notify(c, 'stop.status_changed', serializeStop(updated));
+    return c.json(serializeStop(updated));
+  });
+
+  drv.post('/logout', async (c) => {
+    await db.run('DELETE FROM sessions WHERE token = ?', bearer(c));
+    return c.body(null, 204);
+  });
 
   // ---------------- admin / ops / external system ----------------
-  const admin = express.Router();
-  admin.use(requireAdmin);
+  const admin = new Hono();
+  admin.use('*', requireAdmin);
 
-  admin.get('/me', (_req, res) => res.json({ ok: true, today: today(), currency: config.currency }));
+  admin.get('/me', (c) => c.json({ ok: true, today: today(), currency: config.currency }));
 
-  admin.post('/parse-link', ah(async (req, res) => {
+  admin.post('/parse-link', async (c) => {
+    const { body } = await readInput(c);
     try {
-      res.json(await resolveMapsLink(req.body?.url, { fetchImpl, googleApiKey: config.googleMapsApiKey }));
+      return c.json(await resolveMapsLink(body.url, { fetchImpl, googleApiKey: config.googleMapsApiKey }));
     } catch (e) { throw new HttpError(400, e.message); }
-  }));
+  });
 
   // السواقين
-  admin.get('/drivers', (_req, res) => {
-    res.json(db.prepare('SELECT * FROM drivers ORDER BY active DESC, name').all());
-  });
-  admin.post('/drivers', (req, res) => {
-    const name = String(req.body?.name ?? '').trim();
-    const phone = digits(req.body?.phone);
-    const pin = digits(req.body?.pin);
-    const lang = LANGS.includes(req.body?.lang) ? req.body.lang : 'ar';
+  admin.get('/drivers', async (c) => c.json(await db.all('SELECT * FROM drivers ORDER BY active DESC, name')));
+
+  admin.post('/drivers', async (c) => {
+    const { body } = await readInput(c);
+    const name = String(body.name ?? '').trim();
+    const phone = digits(body.phone);
+    const pin = digits(body.pin);
+    const lang = LANGS.includes(body.lang) ? body.lang : 'ar';
     if (!name || !phone) throw new HttpError(400, 'الاسم والرقم مطلوبين');
     if (pin.length < 4) throw new HttpError(400, 'الكود (PIN) لازم 4 أرقام على الأقل');
-    if (q.driverByPhone.get(phone)) throw new HttpError(409, 'فيه سواق بنفس الرقم');
-    const r = db.prepare('INSERT INTO drivers (name, phone, pin, lang) VALUES (?, ?, ?, ?)').run(name, phone, pin, lang);
-    res.status(201).json(q.driverById.get(Number(r.lastInsertRowid)));
+    if (await driverByPhone(phone)) throw new HttpError(409, 'فيه سواق بنفس الرقم');
+    const r = await db.run('INSERT INTO drivers (name, phone, pin, lang) VALUES (?, ?, ?, ?)', name, phone, pin, lang);
+    return c.json(await driverById(r.lastId), 201);
   });
-  admin.patch('/drivers/:id', (req, res) => {
-    const d = q.driverById.get(Number(req.params.id));
+
+  admin.patch('/drivers/:id', async (c) => {
+    const { body } = await readInput(c);
+    const d = await driverById(Number(c.req.param('id')));
     if (!d) throw new HttpError(404, 'السواق مش موجود');
     const f = {};
-    if (req.body.name !== undefined) f.name = String(req.body.name).trim();
-    if (req.body.phone !== undefined) f.phone = digits(req.body.phone);
-    if (req.body.pin !== undefined) {
-      f.pin = digits(req.body.pin);
+    if (body.name !== undefined) f.name = String(body.name).trim();
+    if (body.phone !== undefined) f.phone = digits(body.phone);
+    if (body.pin !== undefined) {
+      f.pin = digits(body.pin);
       if (f.pin.length < 4) throw new HttpError(400, 'الكود (PIN) لازم 4 أرقام على الأقل');
     }
-    if (req.body.active !== undefined) f.active = req.body.active ? 1 : 0;
-    if (LANGS.includes(req.body.lang)) f.lang = req.body.lang;
+    if (body.active !== undefined) f.active = body.active ? 1 : 0;
+    if (LANGS.includes(body.lang)) f.lang = body.lang;
     const cols = Object.keys(f);
     if (cols.length) {
       try {
-        db.prepare(`UPDATE drivers SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...cols.map((c) => f[c]), d.id);
+        await db.run(`UPDATE drivers SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...cols.map((k) => f[k]), d.id);
       } catch (e) {
         if (/UNIQUE/.test(e.message)) throw new HttpError(409, 'فيه سواق بنفس الرقم');
         throw e;
       }
-      if (f.pin || f.active === 0) db.prepare('DELETE FROM sessions WHERE driver_id = ?').run(d.id);
+      if (f.pin || f.active === 0) await db.run('DELETE FROM sessions WHERE driver_id = ?', d.id);
     }
-    res.json(q.driverById.get(d.id));
+    return c.json(await driverById(d.id));
   });
-  admin.delete('/drivers/:id', (req, res) => {
-    db.prepare('DELETE FROM drivers WHERE id = ?').run(Number(req.params.id));
-    res.status(204).end();
+
+  admin.delete('/drivers/:id', async (c) => {
+    await db.run('DELETE FROM drivers WHERE id = ?', Number(c.req.param('id')));
+    return c.body(null, 204);
   });
 
   // الطلبات (نقاط التسليم والاستلام)
-  admin.get('/stops', (req, res) => {
+  admin.get('/stops', async (c) => {
+    const q = c.req.query();
     const where = [];
     const args = [];
-    if (req.query.date) { where.push('date = ?'); args.push(req.query.date); }
-    if (req.query.driver_id === 'none') where.push('driver_id IS NULL');
-    else if (req.query.driver_id) { where.push('driver_id = ?'); args.push(Number(req.query.driver_id)); }
-    if (req.query.status) { where.push('status = ?'); args.push(req.query.status); }
-    if (req.query.type) { where.push('type = ?'); args.push(req.query.type); }
-    if (req.query.external_ref) { where.push('external_ref = ?'); args.push(req.query.external_ref); }
+    if (q.date) { where.push('date = ?'); args.push(q.date); }
+    if (q.driver_id === 'none') where.push('driver_id IS NULL');
+    else if (q.driver_id) { where.push('driver_id = ?'); args.push(Number(q.driver_id)); }
+    if (q.status) { where.push('status = ?'); args.push(q.status); }
+    if (q.type) { where.push('type = ?'); args.push(q.type); }
+    if (q.external_ref) { where.push('external_ref = ?'); args.push(q.external_ref); }
     const sql = `SELECT * FROM stops ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY date DESC, driver_id, seq IS NULL, seq, id LIMIT 1000`;
-    res.json(db.prepare(sql).all(...args).map(serializeStop));
+    return c.json((await db.all(sql, ...args)).map(serializeStop));
   });
 
-  admin.get('/stops/:id', (req, res) => {
-    const s = q.stopById.get(Number(req.params.id));
+  admin.get('/stops/:id', async (c) => {
+    const s = await stopById(Number(c.req.param('id')));
     if (!s) throw new HttpError(404, 'الطلب مش موجود');
-    res.json(serializeStop(s));
+    return c.json(serializeStop(s));
   });
 
-  admin.post('/stops', upload.array('photos', 10), ah(async (req, res) => {
-    const f = await buildStopFields(req.body || {});
-    const uploaded = (req.files || []).map(fileUrl);
+  admin.post('/stops', async (c) => {
+    const { body, files: up } = await readInput(c);
+    const f = await buildStopFields(body);
+    const uploaded = await saveFiles(up.photos, 10);
     if (uploaded.length) f.photos = JSON.stringify([...JSON.parse(f.photos || '[]'), ...uploaded]);
-    const s = insertStop(f);
-    notify('stop.created', serializeStop(s));
-    res.status(201).json(serializeStop(s));
-  }));
+    const s = serializeStop(await insertStop(f));
+    notify(c, 'stop.created', s);
+    return c.json(s, 201);
+  });
 
-  admin.post('/stops/bulk', ah(async (req, res) => {
-    const list = Array.isArray(req.body?.stops) ? req.body.stops : null;
+  admin.post('/stops/bulk', async (c) => {
+    const { body } = await readInput(c);
+    const list = Array.isArray(body.stops) ? body.stops : null;
     if (!list) throw new HttpError(400, 'ابعت { "stops": [...] }');
     if (list.length > 500) throw new HttpError(400, 'أقصى عدد 500 طلب في المرة');
     const created = [];
     const errors = [];
     for (let i = 0; i < list.length; i++) {
       try {
-        created.push(serializeStop(insertStop(await buildStopFields(list[i] || {}))));
+        created.push(serializeStop(await insertStop(await buildStopFields(list[i] || {}))));
       } catch (e) {
         errors.push({ index: i, external_ref: list[i]?.external_ref ?? null, error: e.message });
       }
     }
-    res.status(errors.length && !created.length ? 400 : 201).json({ created, errors });
-  }));
+    return c.json({ created, errors }, errors.length && !created.length ? 400 : 201);
+  });
 
-  admin.patch('/stops/:id', ah(async (req, res) => {
-    const id = Number(req.params.id);
-    const before = q.stopById.get(id);
+  admin.patch('/stops/:id', async (c) => {
+    const id = Number(c.req.param('id'));
+    const { body } = await readInput(c);
+    const before = await stopById(id);
     if (!before) throw new HttpError(404, 'الطلب مش موجود');
-    const f = await buildStopFields(req.body || {}, { partial: true });
-    if (req.body.status !== undefined) {
-      if (!STATUSES.includes(req.body.status)) throw new HttpError(400, 'الحالة غلط');
-      f.status = req.body.status;
+    const f = await buildStopFields(body, { partial: true });
+    if (body.status !== undefined) {
+      if (!STATUSES.includes(body.status)) throw new HttpError(400, 'الحالة غلط');
+      f.status = body.status;
       if (f.status === 'pending') Object.assign(f, { completed_at: null, fail_reason: null, collected_amount: null });
     }
     if (f.driver_id !== undefined && f.driver_id !== before.driver_id) f.seq = null;
     if (f.date !== undefined && f.date !== before.date) f.seq = null;
-    const s = updateStop(id, f);
-    if (f.status && f.status !== before.status) notify('stop.status_changed', serializeStop(s));
-    res.json(serializeStop(s));
-  }));
-
-  admin.post('/stops/:id/photos', upload.array('photos', 10), (req, res) => {
-    const s = q.stopById.get(Number(req.params.id));
-    if (!s) throw new HttpError(404, 'الطلب مش موجود');
-    const photos = [...JSON.parse(s.photos), ...(req.files || []).map(fileUrl)];
-    res.json(serializeStop(updateStop(s.id, { photos: JSON.stringify(photos) })));
+    const s = serializeStop(await updateStop(id, f));
+    if (f.status && f.status !== before.status) notify(c, 'stop.status_changed', s);
+    return c.json(s);
   });
 
-  admin.delete('/stops/:id', (req, res) => {
-    db.prepare('DELETE FROM stops WHERE id = ?').run(Number(req.params.id));
-    res.status(204).end();
+  admin.post('/stops/:id/photos', async (c) => {
+    const s = await stopById(Number(c.req.param('id')));
+    if (!s) throw new HttpError(404, 'الطلب مش موجود');
+    const { files: up } = await readInput(c);
+    const photos = [...JSON.parse(s.photos), ...(await saveFiles(up.photos, 10))];
+    return c.json(serializeStop(await updateStop(s.id, { photos: JSON.stringify(photos) })));
+  });
+
+  admin.delete('/stops/:id', async (c) => {
+    await db.run('DELETE FROM stops WHERE id = ?', Number(c.req.param('id')));
+    return c.body(null, 204);
   });
 
   // المسار
-  admin.get('/routes', (req, res) => {
-    const driverId = Number(req.query.driver_id);
-    if (!q.driverById.get(driverId)) throw new HttpError(400, 'driver_id مطلوب');
-    res.json(routePayload(driverId, req.query.date || today()));
+  admin.get('/routes', async (c) => {
+    const driverId = Number(c.req.query('driver_id'));
+    if (!(await driverById(driverId))) throw new HttpError(400, 'driver_id مطلوب');
+    return c.json(await routePayload(driverId, c.req.query('date') || today()));
   });
 
-  admin.post('/routes/optimize', ah(async (req, res) => {
-    const driverId = Number(req.body?.driver_id);
-    if (!q.driverById.get(driverId)) throw new HttpError(400, 'driver_id مطلوب');
-    const start = req.body.start && Number.isFinite(+req.body.start.lat) && Number.isFinite(+req.body.start.lng)
-      ? { lat: +req.body.start.lat, lng: +req.body.start.lng } : null;
-    res.json(await optimizeFor(driverId, req.body.date || today(), start));
-  }));
+  admin.post('/routes/optimize', async (c) => {
+    const { body } = await readInput(c);
+    const driverId = Number(body.driver_id);
+    if (!(await driverById(driverId))) throw new HttpError(400, 'driver_id مطلوب');
+    const start = body.start && Number.isFinite(+body.start.lat) && Number.isFinite(+body.start.lng)
+      ? { lat: +body.start.lat, lng: +body.start.lng } : null;
+    return c.json(await optimizeFor(driverId, body.date || today(), start));
+  });
 
-  admin.put('/routes/order', (req, res) => {
+  admin.put('/routes/order', async (c) => {
     // ترتيب يدوي: { driver_id, date, order: [stopId, ...] }
-    const ids = Array.isArray(req.body?.order) ? req.body.order.map(Number) : null;
+    const { body } = await readInput(c);
+    const ids = Array.isArray(body.order) ? body.order.map(Number) : null;
     if (!ids) throw new HttpError(400, 'order مطلوب');
-    const setSeq = db.prepare('UPDATE stops SET seq = ? WHERE id = ? AND driver_id = ? AND date = ?');
-    const driverId = Number(req.body.driver_id);
-    const date = req.body.date || today();
-    ids.forEach((id, i) => setSeq.run(i + 1, id, driverId, date));
-    res.json(routePayload(driverId, date));
+    const driverId = Number(body.driver_id);
+    const date = body.date || today();
+    await db.batch(ids.map((id, i) => ['UPDATE stops SET seq = ? WHERE id = ? AND driver_id = ? AND date = ?', [i + 1, id, driverId, date]]));
+    return c.json(await routePayload(driverId, date));
   });
 
-  // ---------------- driver app ----------------
-  const drv = express.Router();
+  app.route('/api/driver', drv);
+  app.route('/api', admin);
 
-  drv.post('/login', (req, res) => {
-    const d = q.driverByPhone.get(digits(req.body?.phone));
-    if (!d || !d.active || !safeEqual(d.pin, digits(req.body?.pin))) {
-      throw new HttpError(401, 'الرقم أو الكود غلط');
+  app.notFound((c) => {
+    if (c.req.path.startsWith('/api/')) {
+      return c.json({ error: translate('مش موجود', requestLang((h) => c.req.header(h))) }, 404);
     }
-    const token = crypto.randomBytes(24).toString('hex');
-    db.prepare('INSERT INTO sessions (token, driver_id) VALUES (?, ?)').run(token, d.id);
-    res.json({ token, driver: { id: d.id, name: d.name, phone: d.phone, lang: d.lang }, country_code: config.countryCode, currency: config.currency });
+    return c.text('Not found', 404);
   });
 
-  drv.use(requireDriver);
-
-  drv.get('/route', (req, res) => {
-    res.json({ ...routePayload(req.driver.id, req.query.date || today()), country_code: config.countryCode, currency: config.currency });
-  });
-
-  drv.post('/route/optimize', ah(async (req, res) => {
-    const start = Number.isFinite(+req.body?.lat) && Number.isFinite(+req.body?.lng) && req.body.lat !== null
-      ? { lat: +req.body.lat, lng: +req.body.lng } : null;
-    res.json(await optimizeFor(req.driver.id, req.body?.date || today(), start));
-  }));
-
-  drv.post('/stops/:id/done', upload.single('proof'), (req, res) => {
-    const s = driverStop(req);
-    const collected = req.body?.collected_amount !== undefined && req.body.collected_amount !== ''
-      ? Number(req.body.collected_amount) : s.cod_amount;
-    if (!Number.isFinite(collected) || collected < 0) throw new HttpError(400, 'المبلغ غلط');
-    const updated = updateStop(s.id, {
-      status: 'done',
-      fail_reason: null,
-      collected_amount: collected,
-      proof_photo: req.file ? fileUrl(req.file) : s.proof_photo,
-      completed_at: new Date().toISOString(),
-    });
-    notify('stop.status_changed', serializeStop(updated));
-    res.json(serializeStop(updated));
-  });
-
-  drv.post('/stops/:id/failed', upload.single('proof'), (req, res) => {
-    const s = driverStop(req);
-    const reason = String(req.body?.reason ?? '').trim();
-    if (!reason) throw new HttpError(400, 'اختار السبب');
-    const updated = updateStop(s.id, {
-      status: 'failed',
-      fail_reason: reason,
-      collected_amount: 0,
-      proof_photo: req.file ? fileUrl(req.file) : s.proof_photo,
-      completed_at: new Date().toISOString(),
-    });
-    notify('stop.status_changed', serializeStop(updated));
-    res.json(serializeStop(updated));
-  });
-
-  drv.post('/stops/:id/undo', (req, res) => {
-    const s = driverStop(req);
-    const updated = updateStop(s.id, { status: 'pending', fail_reason: null, collected_amount: null, completed_at: null });
-    notify('stop.status_changed', serializeStop(updated));
-    res.json(serializeStop(updated));
-  });
-
-  drv.post('/logout', (req, res) => {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run((req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
-    res.status(204).end();
-  });
-
-  app.use('/api/driver', drv);
-  app.use('/api', admin);
-
-  // ---------------- static ----------------
-  app.use('/uploads', express.static(config.uploadsDir, { maxAge: '7d' }));
-  app.use('/vendor/leaflet', express.static(path.dirname(require.resolve('leaflet/dist/leaflet.js')), { maxAge: '30d' }));
-  app.use('/vendor/urdu', express.static(path.dirname(require.resolve('@fontsource/noto-nastaliq-urdu/400.css')), { maxAge: '30d' }));
-  app.use('/vendor/cairo', express.static(path.dirname(require.resolve('@fontsource/cairo/400.css')), { maxAge: '30d' }));
-  app.use(express.static(path.join(__dirname, '..', 'public')));
-  app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
-
-  app.use('/api', (_req, _res, next) => next(new HttpError(404, 'مش موجود')));
-
-  // eslint-disable-next-line no-unused-vars
-  app.use((err, req, res, _next) => {
-    let status = err.status || 500;
-    let message = err.message || 'خطأ';
-    if (err instanceof multer.MulterError) { status = 400; message = `مشكلة في رفع الصور: ${err.message}`; }
-    if (err.type === 'entity.parse.failed') { status = 400; message = 'JSON غلط'; }
+  app.onError((err, c) => {
+    const status = err.status || 500;
     if (status >= 500) console.error(err);
-    res.status(status).json({ error: translate(status >= 500 ? 'حصل خطأ في السيرفر' : message, requestLang(req)) });
+    const message = status >= 500 ? 'حصل خطأ في السيرفر' : err.message || 'خطأ';
+    return c.json({ error: translate(message, requestLang((h) => c.req.header(h))) }, status);
   });
 
   return app;
 }
 
-module.exports = { createApp, todayIn };
+module.exports = { createApp, todayIn, HttpError };

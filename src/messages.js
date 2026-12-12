@@ -44,8 +44,9 @@ const MESSAGES = {
   'JSON غلط': { en: 'Invalid JSON', ur: 'غلط JSON' },
 };
 
-function requestLang(req) {
-  const h = String(req.get('x-lang') || req.get('accept-language') || '').toLowerCase().slice(0, 2);
+/** header(name) بترجع قيمة الهيدر (من Hono: c.req.header). */
+function requestLang(header) {
+  const h = String(header('x-lang') || header('accept-language') || '').toLowerCase().slice(0, 2);
   return LANGS.includes(h) ? h : 'ar';
 }
 

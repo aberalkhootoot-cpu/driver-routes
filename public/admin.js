@@ -353,13 +353,13 @@ $('stopForm').onsubmit = async (e) => {
       saved = await api('PATCH', `/api/stops/${st.editing.id}`, fields);
       if (f.photos.files.length) {
         const fd = new FormData();
-        [...f.photos.files].forEach((p) => fd.append('photos', p));
+        (await Promise.all([...f.photos.files].map((p) => shrinkImage(p)))).forEach((p) => fd.append('photos', p));
         await api('POST', `/api/stops/${saved.id}/photos`, fd);
       }
     } else {
       const fd = new FormData();
       for (const [k, v] of Object.entries(fields)) if (v !== null && v !== undefined && v !== '') fd.append(k, v);
-      [...f.photos.files].forEach((p) => fd.append('photos', p));
+      (await Promise.all([...f.photos.files].map((p) => shrinkImage(p)))).forEach((p) => fd.append('photos', p));
       saved = await api('POST', '/api/stops', fd);
     }
     $('stopDlg').close();

@@ -334,7 +334,7 @@ function renderCard() {
     q('#camBtn').onclick = () => {
       const input = $('camInput');
       input.value = '';
-      input.onchange = () => { if (input.files[0]) { state.photos[s.id] = input.files[0]; renderCard(); } };
+      input.onchange = async () => { if (input.files[0]) { state.photos[s.id] = await shrinkImage(input.files[0]); renderCard(); } };
       input.click();
     };
   }
@@ -438,7 +438,7 @@ function openFail(s) {
   $('failCam').onclick = () => {
     const input = $('camInput');
     input.value = '';
-    input.onchange = () => { if (input.files[0]) { state.photos[s.id] = input.files[0]; openFail(s); } };
+    input.onchange = async () => { if (input.files[0]) { state.photos[s.id] = await shrinkImage(input.files[0]); openFail(s); } };
     input.click();
   };
   $('sheet').querySelectorAll('[data-r]').forEach((b) => {

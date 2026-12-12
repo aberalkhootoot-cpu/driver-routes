@@ -85,36 +85,59 @@ function nearestNeighbour(startNode, nodes, m, before) {
   return route;
 }
 
+// مجموع تكلفة المسار لحد كل نقطة، رايح (fwd) وراجع بالعكس (bwd)
+function prefixCosts(route, m) {
+  const fwd = new Float64Array(route.length);
+  const bwd = new Float64Array(route.length);
+  for (let j = 1; j < route.length; j++) {
+    fwd[j] = fwd[j - 1] + m[route[j - 1]][route[j]];
+    bwd[j] = bwd[j - 1] + m[route[j]][route[j - 1]];
+  }
+  return { fwd, bwd };
+}
+
+/** تحسين المسار: 2-opt وOr-opt، وكل تغيير بيتحسب فرقه بس (من غير ما نعيد حساب المسار كله). */
 function improve(route, m, feasible, fixedFirst) {
   const lo = fixedFirst ? 1 : 0;
-  let cost = pathCost(route, m);
+  const w = (a, b) => (a === undefined || b === undefined ? 0 : m[a][b]);
+  const n = route.length;
   let improved = true;
   let passes = 0;
   while (improved && passes++ < 50) {
     improved = false;
     // 2-opt: اعكس جزء من المسار
-    for (let i = lo; i < route.length - 1; i++) {
-      for (let k = i + 1; k < route.length; k++) {
-        const cand = route.slice(0, i).concat(route.slice(i, k + 1).reverse(), route.slice(k + 1));
-        const c = pathCost(cand, m);
-        if (c + 1e-9 < cost && feasible(cand)) { route = cand; cost = c; improved = true; }
+    let { fwd, bwd } = prefixCosts(route, m);
+    for (let i = lo; i < n - 1; i++) {
+      for (let k = i + 1; k < n; k++) {
+        const a = route[i - 1]; const b = route[i]; const c = route[k]; const d = route[k + 1];
+        const delta = w(a, c) + (bwd[k] - bwd[i]) + w(b, d) - w(a, b) - (fwd[k] - fwd[i]) - w(c, d);
+        if (delta < -1e-9) {
+          const cand = route.slice(0, i).concat(route.slice(i, k + 1).reverse(), route.slice(k + 1));
+          if (feasible(cand)) { route = cand; improved = true; ({ fwd, bwd } = prefixCosts(route, m)); }
+        }
       }
     }
     // Or-opt: انقل جزء (1-3 نقط) لمكان تاني
     for (let len = 1; len <= 3; len++) {
-      for (let i = lo; i + len <= route.length; i++) {
-        const seg = route.slice(i, i + len);
-        const rest = route.slice(0, i).concat(route.slice(i + len));
-        for (let j = lo; j <= rest.length; j++) {
+      for (let i = lo; i + len <= n; i++) {
+        const s0 = route[i]; const s1 = route[i + len - 1];
+        const p = route[i - 1]; const q = route[i + len];
+        const gain = w(p, s0) + w(s1, q) - w(p, q);
+        const rest = (t) => (t < 0 || t >= n - len ? undefined : t < i ? route[t] : route[t + len]);
+        for (let j = lo; j <= n - len; j++) {
           if (j === i) continue;
-          const cand = rest.slice(0, j).concat(seg, rest.slice(j));
-          const c = pathCost(cand, m);
-          if (c + 1e-9 < cost && feasible(cand)) { route = cand; cost = c; improved = true; break; }
+          const x = rest(j - 1); const y = rest(j);
+          const delta = w(x, s0) + w(s1, y) - w(x, y) - gain;
+          if (delta < -1e-9) {
+            const r = route.slice(0, i).concat(route.slice(i + len));
+            const cand = r.slice(0, j).concat(route.slice(i, i + len), r.slice(j));
+            if (feasible(cand)) { route = cand; improved = true; break; }
+          }
         }
       }
     }
   }
-  return { route, cost };
+  return { route, cost: pathCost(route, m) };
 }
 
 /**
@@ -146,7 +169,9 @@ async function optimizeRoute(stops, start = null, opts = {}) {
     // مفيش نقطة بداية: جرّب البداية من كل نقطة ممكنة وخد الأحسن
     let candidates = stopNodes.filter((n) => !before.has(n));
     if (candidates.length === 0) candidates = stopNodes;
-    for (const s of candidates.slice(0, 30)) {
+    // عدد البدايات اللي بنجربها على قد حجم المسار (عشان الحساب يفضل سريع)
+    const tries = Math.max(3, Math.min(30, Math.floor(6000 / (stopNodes.length * stopNodes.length))));
+    for (const s of candidates.slice(0, tries)) {
       const r = improve(nearestNeighbour(s, stopNodes, m, before), m, feasible, false);
       if (!best || r.cost < best.cost) best = r;
     }

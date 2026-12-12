@@ -236,3 +236,23 @@ function setLang(l, { silent = false } = {}) {
 
 /** fetch بيبعت اللغة للسيرفر عشان رسايل الأخطاء تيجي بنفس اللغة */
 function langHeaders() { return { 'X-Lang': LANG }; }
+
+/** تصغير الصورة قبل الرفع (أسرع على النت الضعيف وبيوفّر المساحة). لو فشل بيرجع الصورة زي ما هي. */
+async function shrinkImage(file, max = 1600, quality = 0.8) {
+  try {
+    if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type)) return file;
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size < 600 * 1024) { bmp.close?.(); return file; }
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale);
+    c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close?.();
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', quality));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], `${(file.name || 'photo').replace(/\.\w+$/, '')}.jpg`, { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
+}

@@ -4,32 +4,38 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openDb } = require('../src/db');
-const { createApp } = require('../src/app');
+const { serve } = require('@hono/node-server');
+const { openDb, fileStore } = require('../src/adapters/node');
+const { createNodeHandler } = require('../src/node-app');
 
-const KEY = 'test-key';
+// TEST_BASE_URL=http://127.0.0.1:8787 TEST_KEY=... بيشغّل نفس الاختبارات على سيرفر شغال (مثلًا wrangler dev).
+const EXTERNAL = process.env.TEST_BASE_URL;
+const KEY = EXTERNAL ? process.env.TEST_KEY : 'test-key';
+const RUN = Date.now().toString().slice(-7);
 let server;
 let base;
 const hooks = [];
 
 test.before(async () => {
+  if (EXTERNAL) { base = EXTERNAL.replace(/\/$/, ''); return; }
   const config = {
     adminApiKey: KEY,
-    uploadsDir: fs.mkdtempSync(path.join(os.tmpdir(), 'up-')),
     routing: 'straight',
     depot: null,
     countryCode: '20',
+    timezone: 'Africa/Cairo',
     webhookUrl: 'http://hook.test/x',
   };
   const fetchImpl = async (url, opts) => {
     if (url === config.webhookUrl) { hooks.push(JSON.parse(opts.body)); return new Response('ok'); }
     throw new Error('no network in tests');
   };
-  const app = createApp({ db: openDb(':memory:'), config, fetchImpl });
-  await new Promise((r) => { server = app.listen(0, r); });
-  base = `http://127.0.0.1:${server.address().port}`;
+  const fetchHandler = createNodeHandler({
+    db: openDb(':memory:'), files: fileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'up-'))), config, fetchImpl,
+  });
+  await new Promise((r) => { server = serve({ fetch: fetchHandler, port: 0, hostname: '127.0.0.1' }, (info) => { base = `http://127.0.0.1:${info.port}`; r(); }); });
 });
-test.after(() => server.close());
+test.after(() => server?.close());
 
 const call = async (method, url, body, token = KEY) => {
   const res = await fetch(base + url, {
@@ -44,22 +50,22 @@ const call = async (method, url, body, token = KEY) => {
 test('full flow: driver, stops, optimize, driver app, done/failed', async () => {
   assert.equal((await call('GET', '/api/stops', null, 'wrong')).status, 401);
 
-  const d = await call('POST', '/api/drivers', { name: 'أحمد', phone: '0100 123 4567', pin: '1234' });
+  const d = await call('POST', '/api/drivers', { name: 'أحمد', phone: `0100${RUN}`, pin: '1234' });
   assert.equal(d.status, 201);
-  assert.equal(d.body.phone, '01001234567');
+  assert.equal(d.body.phone, `0100${RUN}`);
 
   const date = '2026-12-11';
   const pickup = await call('POST', '/api/stops', {
     type: 'pickup', customer_name: 'مورد', maps_url: 'https://maps.google.com/?q=30.0,31.5',
-    driver_id: d.body.id, date, external_ref: 'P-1',
+    driver_id: d.body.id, date, external_ref: `P-${RUN}`,
   });
   assert.equal(pickup.status, 201, JSON.stringify(pickup.body));
   assert.equal(pickup.body.type, 'pickup');
 
   const bulk = await call('POST', '/api/stops/bulk', {
     stops: [
-      { customer_name: 'عميل 1', phone: '01011111111', lat: 30.0, lng: 31.1, cod_amount: 250, pieces: 3, driver_phone: '01001234567', date },
-      { customer_name: 'عميل 2', maps_url: 'https://www.google.com/maps/@30.0,31.3,15z', driver_id: d.body.id, date, depends_on_ref: 'P-1' },
+      { customer_name: 'عميل 1', phone: '01011111111', lat: 30.0, lng: 31.1, cod_amount: 250, pieces: 3, driver_phone: `0100${RUN}`, date },
+      { customer_name: 'عميل 2', maps_url: 'https://www.google.com/maps/@30.0,31.3,15z', driver_id: d.body.id, date, depends_on_ref: `P-${RUN}` },
       { customer_name: 'بدون مكان', date },
     ],
   });
@@ -79,8 +85,8 @@ test('full flow: driver, stops, optimize, driver app, done/failed', async () => 
   assert.ok(opt.body.google_maps_url.startsWith('https://www.google.com/maps/dir/'));
 
   // تطبيق السواق
-  assert.equal((await call('POST', '/api/driver/login', { phone: '01001234567', pin: '0000' }, '')).status, 401);
-  const login = await call('POST', '/api/driver/login', { phone: '+20 100 123 4567'.replace('+20 ', '0'), pin: '1234' }, '');
+  assert.equal((await call('POST', '/api/driver/login', { phone: `0100${RUN}`, pin: '0000' }, '')).status, 401);
+  const login = await call('POST', '/api/driver/login', { phone: `+20 100${RUN}`.replace('+20 ', '0'), pin: '1234' }, '');
   assert.equal(login.status, 200);
   const tok = login.body.token;
 
@@ -106,6 +112,7 @@ test('full flow: driver, stops, optimize, driver app, done/failed', async () => 
   // السواق ما يقدرش يشوف API الأوبريشن
   assert.equal((await call('GET', '/api/stops', null, tok)).status, 401);
 
+  if (EXTERNAL) return;
   await new Promise((r) => setTimeout(r, 50));
   assert.ok(hooks.some((h) => h.event === 'stop.status_changed' && h.data.status === 'done'));
 });
@@ -125,10 +132,10 @@ test('photo upload with multipart', async () => {
 });
 
 test('languages: driver lang saved, errors translated by X-Lang', async () => {
-  const d = await call('POST', '/api/drivers', { name: 'Ali', phone: '0555000111', pin: '4321', lang: 'ur' });
+  const d = await call('POST', '/api/drivers', { name: 'Ali', phone: `0555${RUN}`, pin: '4321', lang: 'ur' });
   assert.equal(d.body.lang, 'ur');
   const login = await fetch(`${base}/api/driver/login`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '0555000111', pin: '4321' }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: `0555${RUN}`, pin: '4321' }),
   }).then((r) => r.json());
   assert.equal(login.driver.lang, 'ur');
 
@@ -138,4 +145,20 @@ test('languages: driver lang saved, errors translated by X-Lang', async () => {
   assert.equal((await bad('en')).error, 'Wrong phone number or PIN');
   assert.equal((await bad('ur')).error, 'نمبر یا پن کوڈ غلط ہے');
   assert.equal((await bad('ar')).error, 'الرقم أو الكود غلط');
+});
+
+test('uploads: only images, bad names rejected, JSON errors', async () => {
+  const fd = new FormData();
+  fd.append('customer_name', 'x');
+  fd.append('lat', '30.1');
+  fd.append('lng', '31.1');
+  fd.append('photos', new Blob(['hello'], { type: 'text/plain' }), 'a.txt');
+  const res = await fetch(`${base}/api/stops`, { method: 'POST', headers: { 'X-API-Key': KEY, 'X-Lang': 'en' }, body: fd });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'Only images are allowed');
+  assert.equal((await fetch(`${base}/uploads/..%2fpackage.json`)).status, 404);
+  assert.equal((await fetch(`${base}/uploads/1-000000000000.jpg`)).status, 404);
+  const bad = await fetch(`${base}/api/drivers`, { method: 'POST', headers: { 'X-API-Key': KEY, 'Content-Type': 'application/json' }, body: '{nope' });
+  assert.equal(bad.status, 400);
+  assert.equal((await fetch(`${base}/api/nothing`, { headers: { 'X-API-Key': KEY } })).status, 404);
 });

@@ -13,13 +13,16 @@
 
 ## التشغيل
 
-محتاج **Node.js 22.13 أو أحدث**. مفيش قاعدة بيانات منفصلة، لأنه بيستخدم SQLite المدمجة في Node.
+نفس الكود بيشتغل بطريقتين:
+- **Cloudflare Workers (الأساسي):** ببلاش ومن غير سيرفر. البيانات في D1 والصور في KV. التفاصيل في قسم "النشر على Cloudflare" تحت.
+- **Node.js 22.13 أو أحدث** على أي جهاز أو سيرفر أو Docker. هنا البيانات في SQLite المدمجة في Node، والصور في فولدر `uploads/`.
 
+على Node:
 ```bash
 npm install
 cp .env.example .env      # وغيّر ADMIN_API_KEY
-npm run seed              # (اختياري) بيانات تجريبية: سواق 01000000000 كود 1234
 ADMIN_API_KEY=xxxx npm start
+npm run seed              # (اختياري، والسيرفر شغال) بيانات تجريبية: سواق 01000000000 كود 1234
 ```
 
 أو بـ Docker:
@@ -174,22 +177,32 @@ curl -X POST http://localhost:3000/api/stops \
 ## التطوير
 
 ```bash
-npm run dev     # بيعيد التشغيل مع أي تعديل
-npm test        # الاختبارات
+npm run dev       # Node، بيعيد التشغيل مع أي تعديل
+npm run cf:dev    # Cloudflare محليًا (D1 وKV بيتعملوا على الجهاز)، على http://127.0.0.1:8787
+npm test          # الاختبارات على Node
+# نفس الاختبارات على Cloudflare المحلي (محتاج .dev.vars فيه ADMIN_API_KEY=local-dev-key):
+TEST_BASE_URL=http://127.0.0.1:8787 TEST_KEY=local-dev-key node --test test/api.test.js
 ```
 
 ```
 src/
-  server.js          تشغيل
-  app.js             كل الـ API
-  db.js              الجداول
-  config.js          الإعدادات
-  lib/maps-link.js   تحويل لينكات جوجل ماب لإحداثيات
-  lib/optimize.js    ترتيب المسار
+  app.js               كل الـ API (Hono)، نفس الكود لـ Node وCloudflare
+  worker.js            تشغيل Cloudflare Workers
+  server.js            تشغيل Node
+  node-app.js          الملفات الثابتة على Node
+  adapters/node.js     SQLite + فولدر الصور
+  adapters/cloudflare.js  D1 + KV للصور
+  schema.js            الجداول
+  config.js            الإعدادات
+  lib/maps-link.js     تحويل لينكات جوجل ماب لإحداثيات
+  lib/optimize.js      ترتيب المسار
 public/
   index.html, driver.js   تطبيق السواق (PWA)
   admin.html, admin.js    لوحة الأوبريشن
-scripts/seed.js      بيانات تجريبية
+scripts/
+  build-assets.js      بيجهّز dist/ للصفحات على Cloudflare
+  seed.js              بيانات تجريبية عن طريق الـ API
+wrangler.jsonc         إعدادات Cloudflare
 ```
 
 ## الخطوات الجاية المقترحة
@@ -199,6 +212,20 @@ scripts/seed.js      بيانات تجريبية
 - [ ] تقرير تقفيل الوردية (الفلوس اللي مع كل سواق)
 - [ ] توزيع الطلبات تلقائيًا على أكتر من سواق (VROOM)
 - [ ] شغل أوفلاين كامل مع مزامنة لما النت يرجع
+
+## النشر على Cloudflare (ببلاش، من غير سيرفر)
+1. اعمل حساب على Cloudflare، وافتح **Workers & Pages** مرة عشان يتعمل لك دومين `workers.dev`.
+2. من الجهاز:
+   ```bash
+   npx wrangler login
+   npx wrangler d1 create driver-routes          # حط الـ database_id في wrangler.jsonc
+   npx wrangler kv namespace create PHOTOS       # حط الـ id في wrangler.jsonc
+   npx wrangler secret put ADMIN_API_KEY         # باسورد لوحة الأوبريشن
+   npm run cf:deploy
+   ```
+3. اللينك هيبقى `https://driver-routes.<اسمك>.workers.dev`، والجداول بتتعمل لوحدها مع أول طلب.
+- العملة وكود الدولة والتوقيت بيتغيروا من `vars` في `wrangler.jsonc`.
+- الصور بتتصغّر على الموبايل قبل الرفع (حوالي 1600px)، فالمساحة المجانية بتكفي آلاف الصور.
 
 ## تطبيق أندرويد (APK)
 فولدر `android/` فيه تطبيق أندرويد صغير بيفتح تطبيق السواق من السيرفر. فيه دعم للـ GPS والكاميرا، ولينكات الاتصال والواتساب وجوجل ماب بتتفتح في تطبيقاتها.

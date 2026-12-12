@@ -5,3 +5,6 @@ uploads
 .git
 android
 deploy
+dist
+.wrangler
+.dev.vars
