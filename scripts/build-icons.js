@@ -21,7 +21,7 @@ const js = `/* Generated from lucide-static (ISC license) by scripts/build-icons
 'use strict';
 const ICONS = ${JSON.stringify(out, null, 0).replace(/","/g, '",\n"')};
 function icon(name, cls = '') {
-  return \`<svg class="ic \${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">\${ICONS[name] || ''}</svg>\`;
+  return \`<svg class="ic \${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">\${ICONS[name] || ''}</svg>\`;
 }
 `;
 fs.writeFileSync(path.join(__dirname, '..', 'public', 'icons.js'), js);
