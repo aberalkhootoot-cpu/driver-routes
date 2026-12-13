@@ -138,7 +138,7 @@ const sheetHeight = () => $('card').offsetHeight || 360;
 function initMap() {
   if (map) return;
   map = L.map('map', { zoomControl: false }).setView([30.0444, 31.2357], 11);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
     maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO',
   }).addTo(map);
   lineLayer = L.layerGroup().addTo(map);
@@ -155,7 +155,7 @@ function initMap() {
   }
 }
 
-const COLORS = { delivery: '#1d5bd8', pickup: '#c2531a', done: '#15803d', failed: '#737373' };
+const COLORS = { delivery: '#2f6bff', pickup: '#ff7a1a', done: '#22c55e', failed: '#6b7280' };
 const keyOf = (s) => (s.status === 'pending' ? s.type : s.status);
 
 function drawMap() {
@@ -179,8 +179,7 @@ function drawMap() {
   });
   const pending = stops.filter((s) => s.status === 'pending').map((s) => [s.lat, s.lng]);
   if (pending.length > 1) {
-    L.polyline(pending, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(lineLayer);
-    L.polyline(pending, { color: '#18181b', weight: 3, opacity: 0.8, dashArray: '1 8', lineCap: 'round' }).addTo(lineLayer);
+    L.polyline(pending, { color: '#ffd60a', weight: 5, opacity: 0.9, dashArray: '2 10', lineCap: 'round' }).addTo(lineLayer);
   }
   if (!didFit && stops.length) { fitAll(); didFit = true; }
 }
@@ -211,7 +210,7 @@ function renderHeader() {
   $('ring').innerHTML = `<svg viewBox="0 0 44 44"><circle class="bgc" cx="22" cy="22" r="18"/><circle class="fgc" cx="22" cy="22" r="18" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg><b>${fin}/${sm.total}</b>`;
   requestAnimationFrame(() => requestAnimationFrame(() => { const c = $('ring').querySelector('.fgc'); if (c) c.style.strokeDashoffset = off; }));
   $('sub').innerHTML = sm.cod_expected
-    ? `${icon('wallet')} ${esc(t('cash_with_you'))} <b>${m(sm.cod_collected)}</b>`
+    ? `${icon('wallet')} <b>${m(sm.cod_collected)}</b>`
     : esc(state.driver?.name || '');
 }
 
@@ -229,6 +228,7 @@ function renderCard() {
   const stops = state.route?.stops || [];
   const s = currentStop();
   animateCard();
+  card.classList.toggle('has-band', !!(stops.length && s));
 
   if (!stops.length) {
     card.innerHTML = `<div class="center"><div class="bigic calm">${icon('coffee')}</div><h2>${esc(t('no_orders'))}</h2><p>${esc(t('no_orders_sub'))}</p></div>`;
@@ -257,7 +257,6 @@ function renderCard() {
   const wa = phoneIntl(s.phone);
   const rtl = LANG_INFO[LANG].dir === 'rtl';
   const pending = s.status === 'pending';
-  const badgeCls = pending ? `t-${type}` : `t-${s.status}`;
   const photo = state.photos[s.id];
 
   const tiles = `
@@ -292,10 +291,13 @@ function renderCard() {
     <button class="undo" data-act="undo">${icon('undo-2')} ${esc(t('undo'))}</button>`;
 
   card.innerHTML = `
-    <div class="c-top c-${type}">
-      <div class="tbadge ${badgeCls}">${icon('package')}<span class="arr">${icon(type === 'pickup' ? 'arrow-up' : 'arrow-down')}</span></div>
-      <div class="ttext"><div class="tt">${esc(t(type))}</div><div class="th">${esc(t(type === 'pickup' ? 'pickup_hint' : 'delivery_hint'))}</div></div>
-      <div class="stopno">${s.seq || idx + 1}<small>/${stops.length}</small></div>
+    <div class="band b-${pending ? type : s.status}">
+      <div class="grab"></div>
+      <div class="band-row">
+        <div class="bic">${icon(!pending ? (s.status === 'done' ? 'check' : 'x') : type === 'pickup' ? 'arrow-up' : 'arrow-down')}</div>
+        <div class="ttext"><div class="tt">${esc(t(type))}</div><div class="th">${esc(t(type === 'pickup' ? 'pickup_hint' : 'delivery_hint'))}</div></div>
+        <div class="stopno">${s.seq || idx + 1}<small>/${stops.length}</small></div>
+      </div>
     </div>
     <div class="cname">${esc(s.customer_name)}</div>
     ${s.address ? `<div class="caddr">${icon('map-pin')} ${esc(s.address)}</div>` : ''}
