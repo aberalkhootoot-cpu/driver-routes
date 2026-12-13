@@ -11,6 +11,7 @@ fs.cpSync(path.join(root, 'public'), out, { recursive: true });
 const vendor = {
   leaflet: path.dirname(require.resolve('leaflet/dist/leaflet.js')),
   cairo: path.dirname(require.resolve('@fontsource/cairo/400.css')),
+  readex: path.dirname(require.resolve('@fontsource/readex-pro/400.css')),
   urdu: path.dirname(require.resolve('@fontsource/noto-nastaliq-urdu/400.css')),
 };
 for (const [name, dir] of Object.entries(vendor)) {

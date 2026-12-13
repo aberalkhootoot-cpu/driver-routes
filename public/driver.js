@@ -46,31 +46,20 @@ function toast(msg, ms = 2500) {
 
 function vibrate(p) { try { navigator.vibrate?.(p); } catch { /* ignore */ } }
 
-function confetti(count = 60) {
-  const colors = ['#22c55e', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'];
-  for (let i = 0; i < count; i++) {
-    const c = document.createElement('div');
-    c.className = 'confetti';
-    c.style.left = `${Math.random() * 100}vw`;
-    c.style.background = colors[i % colors.length];
-    c.style.animationDuration = `${1.6 + Math.random() * 1.6}s`;
-    c.style.animationDelay = `${Math.random() * 0.4}s`;
-    document.body.appendChild(c);
-    setTimeout(() => c.remove(), 3800);
-  }
-}
-
-function celebrate(msg, fail = false) {
+/** تأكيد قصير: اللي حصل، وفاضل كام طلب */
+function celebrate(msg, left, fail = false) {
   const el = $('celebrate');
   el.querySelector('.burst').classList.toggle('fail', fail);
   $('celebrateIc').innerHTML = icon(fail ? 'notebook-pen' : 'check');
   $('celebrateMsg').textContent = msg;
+  $('celebrateLeft').textContent = left === undefined ? '' : left > 0 ? t('left_n', { n: fmtNum(left) }) : t('left_0');
   el.classList.remove('hidden');
   vibrate(fail ? 60 : [40, 40, 80]);
-  if (!fail) confetti(40);
   clearTimeout(celebrate.t);
   celebrate.t = setTimeout(() => el.classList.add('hidden'), 1300);
 }
+
+const pendingCount = () => (state.route?.stops || []).filter((s) => s.status === 'pending').length;
 
 function phoneIntl(p) {
   let d = String(p || '').replace(/\D/g, '');
@@ -149,7 +138,7 @@ const sheetHeight = () => $('card').offsetHeight || 360;
 function initMap() {
   if (map) return;
   map = L.map('map', { zoomControl: false }).setView([30.0444, 31.2357], 11);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
     maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO',
   }).addTo(map);
   lineLayer = L.layerGroup().addTo(map);
@@ -166,7 +155,7 @@ function initMap() {
   }
 }
 
-const COLORS = { delivery: '#2563eb', pickup: '#7c3aed', done: '#16a34a', failed: '#dc2626' };
+const COLORS = { delivery: '#1d5bd8', pickup: '#c2531a', done: '#15803d', failed: '#737373' };
 const keyOf = (s) => (s.status === 'pending' ? s.type : s.status);
 
 function drawMap() {
@@ -181,7 +170,7 @@ function drawMap() {
     const cash = s.has_cod && !fin ? `<span class="cb">${icon('banknote')}</span>` : '';
     const ic = L.divIcon({
       className: '',
-      html: `<div class="mk${sel ? ' sel' : ''}${fin && !sel ? ' fin' : ''}" style="color:${COLORS[k]};animation-delay:${Math.min(i * 40, 600)}ms"><div class="b" style="background:${COLORS[k]}">${label}</div>${cash}</div>`,
+      html: `<div class="mk k-${s.type}${sel ? ' sel' : ''}${fin && !sel ? ' fin' : ''}" style="color:${COLORS[k]};animation-delay:${Math.min(i * 40, 240)}ms"><div class="b" style="background:${COLORS[k]}">${label}</div>${cash}</div>`,
       iconSize: [40, 50], iconAnchor: [20, 48],
     });
     L.marker([s.lat, s.lng], { icon: ic, zIndexOffset: sel ? 1000 : fin ? 0 : 200 })
@@ -190,8 +179,8 @@ function drawMap() {
   });
   const pending = stops.filter((s) => s.status === 'pending').map((s) => [s.lat, s.lng]);
   if (pending.length > 1) {
-    L.polyline(pending, { color: '#fff', weight: 9, opacity: 0.9 }).addTo(lineLayer);
-    L.polyline(pending, { color: '#0b1220', weight: 4, opacity: 0.75, dashArray: '1 10', lineCap: 'round' }).addTo(lineLayer);
+    L.polyline(pending, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(lineLayer);
+    L.polyline(pending, { color: '#18181b', weight: 3, opacity: 0.8, dashArray: '1 8', lineCap: 'round' }).addTo(lineLayer);
   }
   if (!didFit && stops.length) { fitAll(); didFit = true; }
 }
@@ -212,19 +201,18 @@ function panToStop(s) {
 
 // ================= header =================
 function renderHeader() {
-  const name = (state.driver?.name || '').split(' ')[0];
-  $('hi').textContent = t(new Date().getHours() < 12 ? 'hello_m' : 'hello_e', { name });
+  const date = new Date().toLocaleDateString(LANG_INFO[LANG].locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('hi').textContent = date;
   const sm = state.route?.summary;
-  if (!sm) return;
+  if (!sm) { $('sub').textContent = state.driver?.name || ''; return; }
   const fin = sm.done + sm.failed;
-  const C = 2 * Math.PI * 19;
+  const C = 2 * Math.PI * 18;
   const off = sm.total ? C * (1 - fin / sm.total) : C;
-  $('ring').innerHTML = `<svg viewBox="0 0 48 48"><circle class="bgc" cx="24" cy="24" r="19"/><circle class="fgc" cx="24" cy="24" r="19" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg><b>${fin}/${sm.total}</b>`;
+  $('ring').innerHTML = `<svg viewBox="0 0 44 44"><circle class="bgc" cx="22" cy="22" r="18"/><circle class="fgc" cx="22" cy="22" r="18" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg><b>${fin}/${sm.total}</b>`;
   requestAnimationFrame(() => requestAnimationFrame(() => { const c = $('ring').querySelector('.fgc'); if (c) c.style.strokeDashoffset = off; }));
-  const date = new Date().toLocaleDateString(LANG_INFO[LANG].locale, { weekday: 'long', day: 'numeric', month: 'short' });
   $('sub').innerHTML = sm.cod_expected
-    ? `<span class="cash">${icon('wallet')} ${m(sm.cod_collected)}</span>`
-    : esc(date);
+    ? `${icon('wallet')} ${esc(t('cash_with_you'))} <b>${m(sm.cod_collected)}</b>`
+    : esc(state.driver?.name || '');
 }
 
 // ================= card =================
@@ -250,14 +238,14 @@ function renderCard() {
     const sm = state.route.summary;
     card.innerHTML = `
       <div class="center">
-        <div class="bigic gold">${icon('trophy')}</div>
+        <div class="bigic gold">${icon('check')}</div>
         <h2>${esc(t('all_done'))}</h2>
         <div class="stats3">
           <div><b>${sm.total}</b>${esc(t('total'))}</div>
-          <div><b style="color:var(--green)">${sm.done}</b>${esc(t('done'))}</div>
-          <div><b style="color:var(--red)">${sm.failed}</b>${esc(t('failed'))}</div>
+          <div><b>${sm.done}</b>${esc(t('done'))}</div>
+          <div><b>${sm.failed}</b>${esc(t('failed'))}</div>
         </div>
-        ${sm.cod_expected ? `<div class="cashsum">${icon('wallet')} ${esc(t('cash_with_you'))}: ${m(sm.cod_collected)}</div>` : ''}
+        ${sm.cod_expected ? `<div class="cashsum"><span class="lbl">${icon('wallet')} ${esc(t('cash_with_you'))}</span>${m(sm.cod_collected)}</div>` : ''}
         <button class="btn-soft" id="review">${icon('list')} ${esc(t('review'))}</button>
       </div>`;
     $('review').onclick = () => select(stops[0].id);
@@ -405,10 +393,10 @@ function submitDone(s, amount) {
   const fd = new FormData();
   if (amount !== undefined) fd.append('collected_amount', amount);
   if (state.photos[s.id]) fd.append('proof', state.photos[s.id]);
-  const cheers = t('cheer');
+  const left = pendingCount() - 1;
   act(() => api('POST', `/api/driver/stops/${s.id}/done`, fd), () => {
     delete state.photos[s.id];
-    celebrate(cheers[Math.floor(Math.random() * cheers.length)]);
+    celebrate(t(s.type === 'pickup' ? 'ok_pickup' : 'ok_delivery'), left);
   }, null);
 }
 
@@ -452,7 +440,7 @@ function openFail(s) {
       fd.append('reason', reason);
       if (state.photos[s.id]) fd.append('proof', state.photos[s.id]);
       closeModal();
-      act(() => api('POST', `/api/driver/stops/${s.id}/failed`, fd), () => { delete state.photos[s.id]; celebrate(t('noted'), true); }, null);
+      act(() => api('POST', `/api/driver/stops/${s.id}/failed`, fd), () => { delete state.photos[s.id]; celebrate(t('noted'), pendingCount() - 1, true); }, null);
     };
   });
 }
@@ -461,9 +449,7 @@ async function act(fn, onOk, keepId) {
   try {
     await fn();
     onOk();
-    const hadPending = !!firstPendingId();
     await load(keepId);
-    if (hadPending && !firstPendingId() && state.route.stops.length) setTimeout(() => confetti(120), 500);
   } catch (e) {
     toast(e.message, 4000);
     vibrate(150);

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1220">
+  <meta name="theme-color" content="#f4f4f5">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>My Orders · طلباتي · میرے آرڈر</title>
-  <link rel="stylesheet" href="/vendor/cairo/400.css">
-  <link rel="stylesheet" href="/vendor/cairo/700.css">
-  <link rel="stylesheet" href="/vendor/cairo/900.css">
+  <link rel="stylesheet" href="/vendor/readex/400.css">
+  <link rel="stylesheet" href="/vendor/readex/500.css">
+  <link rel="stylesheet" href="/vendor/readex/600.css">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/driver.css">
   <script src="/i18n.js"></script>
@@ -18,13 +18,11 @@
 <body>
   <!-- تسجيل الدخول -->
   <section id="login" class="hidden">
-    <div class="login-top">
-      <div class="lang-pills" id="loginLangs"></div>
-      <div class="brand">
-        <div class="logo" id="logo"></div>
-        <h1 data-i18n="app_name"></h1>
-        <p data-i18n="app_tag"></p>
-      </div>
+    <div class="lang-pills" id="loginLangs"></div>
+    <div class="brand">
+      <div class="logo" id="logo"></div>
+      <h1 data-i18n="app_name"></h1>
+      <p data-i18n="app_tag"></p>
     </div>
     <div class="login-form">
       <label class="field"><span class="fi" id="fiPhone"></span>
@@ -60,7 +58,7 @@
   <div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
   <div id="viewer" class="hidden"><img alt=""></div>
   <div id="toast" class="hidden"></div>
-  <div id="celebrate" class="hidden"><div class="burst"><div class="check" id="celebrateIc"></div><div class="msg" id="celebrateMsg"></div></div></div>
+  <div id="celebrate" class="hidden"><div class="burst"><div class="check" id="celebrateIc"></div><div class="msg" id="celebrateMsg"></div><div class="left" id="celebrateLeft"></div></div></div>
   <input type="file" accept="image/*" capture="environment" id="camInput" hidden>
 
   <script src="/icons.js"></script>

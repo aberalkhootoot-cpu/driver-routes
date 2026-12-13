@@ -9,6 +9,7 @@ const MOUNTS = [
   ['/vendor/leaflet/', path.dirname(require.resolve('leaflet/dist/leaflet.js')), 'public, max-age=2592000'],
   ['/vendor/urdu/', path.dirname(require.resolve('@fontsource/noto-nastaliq-urdu/400.css')), 'public, max-age=2592000'],
   ['/vendor/cairo/', path.dirname(require.resolve('@fontsource/cairo/400.css')), 'public, max-age=2592000'],
+  ['/vendor/readex/', path.dirname(require.resolve('@fontsource/readex-pro/400.css')), 'public, max-age=2592000'],
   ['/', PUBLIC, 'no-cache'],
 ];
 const TYPES = {
