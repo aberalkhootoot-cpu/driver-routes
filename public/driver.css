@@ -211,6 +211,10 @@ html[lang="ur"] .opt { font-size: 15px; line-height: 1.9; }
 .camrow { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 12px; padding: 14px; border-radius: 18px; border: 2px dashed #cbd5e1; background: #f8fafc; color: var(--ink2); font-size: 18px; font-weight: 900; }
 .camrow img { height: 48px; border-radius: 10px; }
 .camrow.has { border: 2px solid var(--green); color: var(--green); }
+.cash-due { margin: 0 0 8px; font-size: 18px; font-weight: 900; }
+.cash-mismatch { margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; background: var(--red-bg); color: #991b1b; font-size: 16px; font-weight: 800; }
+.cash-mismatch:empty { display: none; }
+.btn-ok:disabled { background: var(--line); color: var(--muted); box-shadow: none; cursor: default; }
 .btn-ok { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 16px; border-radius: 20px; font-size: 22px; font-weight: 900; color: #fff; background: linear-gradient(135deg, var(--green), var(--green2)); box-shadow: 0 10px 22px rgba(22,163,74,.35); }
 .btn-cancel { width: 100%; margin-top: 10px; padding: 12px; border-radius: 16px; background: #f1f5f9; font-size: 17px; font-weight: 700; }
 

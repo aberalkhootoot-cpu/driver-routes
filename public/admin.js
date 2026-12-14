@@ -195,13 +195,19 @@ function renderChips() {
 
 function renderRows() {
   const typeBadge = (s) => `<span class="badge b-${s.type}">${icon(s.type === 'pickup' ? 'arrow-up' : 'arrow-down')} ${esc(t(s.type))}</span>`;
+  const cashDetails = (s) => {
+    if (s.status !== 'done' || s.collected_amount == null) return '';
+    const difference = cashGapText(s.cod_amount, s.collected_amount);
+    return `<div class="muted">${esc(t('collected', { amount: fmtMoney(s.collected_amount) }))}</div>
+      ${difference ? `<div class="bad">${esc(difference)}</div>` : ''}`;
+  };
   $('rows').innerHTML = st.stops.map((s, i) => `
     <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
       <td><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? (st.route ? '·' : i + 1))}</div></td>
       <td>${typeBadge(s)}${s.date < $('date').value ? `<div class="muted">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}</td>
       <td><div class="who"><div class="ava" style="${avaStyle(s.customer_name)}">${esc(String(s.customer_name).trim().charAt(0))}</div><div><b>${esc(s.customer_name)}</b><div class="muted n" dir="ltr" style="text-align:start">${esc(s.phone || '')}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}</div></div></div></td>
       <td class="cash">${s.cod_amount ? money(s.cod_amount) : '<span class="muted">—</span>'}
-        ${s.collected_amount != null && s.status === 'done' ? `<div class="muted">${esc(t('collected', { amount: fmtMoney(s.collected_amount) }))}</div>` : ''}</td>
+        ${cashDetails(s)}</td>
       <td class="n">${s.pieces}</td>
       <td><span class="badge b-${s.status}">${esc(t(`st_${s.status}`))}</span>${s.fail_reason ? `<div class="muted">${esc(reasonLabel(s.fail_reason))}</div>` : ''}${s.proof_photo ? ` <a href="${esc(s.proof_photo)}" target="_blank" title="${esc(t('proof'))}">${icon('image')}</a>` : ''}</td>
       <td><select data-assign="${s.id}"><option value="">—</option>${st.drivers.filter((d) => d.active || d.id === s.driver_id).map((d) => `<option value="${d.id}" ${d.id === s.driver_id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>

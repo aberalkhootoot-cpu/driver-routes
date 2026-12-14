@@ -6,6 +6,10 @@
 const LANGS = ['ar', 'en', 'ur'];
 
 const MESSAGES = {
+  'مبلغ التحصيل مختلف عن المطلوب. اتصل بيا قبل ما تسلّم الطلب': {
+    en: 'The collected amount must match the amount due. Call your supervisor before handing over the order.',
+    ur: 'وصول شدہ رقم واجب الادا رقم کے برابر ہونی چاہیے۔ آرڈر دینے سے پہلے انچارج کو کال کریں۔',
+  },
   'رقم العملية غلط': { en: 'Invalid action identifier', ur: 'غلط کارروائی نمبر' },
   'الطلب اتحدث بالفعل، حدّث القائمة': { en: 'This stop has changed. Refresh the route and review it.', ur: 'آرڈر بدل گیا ہے۔ فہرست تازہ کریں۔' },
   'لازم تكمّل الاستلام المرتبط الأول': { en: 'Complete the linked pickup first', ur: 'پہلے متعلقہ پک اپ مکمل کریں' },

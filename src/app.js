@@ -406,6 +406,9 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
       if (missing && stop.cod_amount > 0) throw new HttpError(400, 'اكتب المبلغ اللي استلمته');
       cash = missing ? 0 : parseMoney(amount);
       if (!Number.isFinite(cash)) throw new HttpError(400, 'المبلغ غلط');
+      if (Math.round(cash * 100) !== Math.round(stop.cod_amount * 100)) {
+        throw new HttpError(409, 'مبلغ التحصيل مختلف عن المطلوب. اتصل بيا قبل ما تسلّم الطلب');
+      }
       if (stop.depends_on && (await stopById(stop.depends_on))?.status !== 'done') {
         throw new HttpError(409, 'لازم تكمّل الاستلام المرتبط الأول');
       }
@@ -414,10 +417,9 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     const result = await db.run(`INSERT OR IGNORE INTO driver_stop_actions (id, stop_id, driver_id, status, reason, cash, proof)
       SELECT ?, s.id, s.driver_id, ?, ?, ?, ? FROM stops s
       WHERE s.id = ? AND s.driver_id = ? AND s.status = 'pending'
-        AND (s.cod_amount = 0 OR ? = 'failed' OR ? = 1)
+        AND (? = 'failed' OR ROUND(s.cod_amount * 100) = ROUND(? * 100))
         AND (? = 'failed' OR s.depends_on IS NULL OR EXISTS (SELECT 1 FROM stops p WHERE p.id = s.depends_on AND p.status = 'done'))`,
-    actionId, status, reason, cash, proof ?? null, stop.id, stop.driver_id, status,
-    Number(body.collected_amount != null && String(body.collected_amount).trim() !== ''), status);
+    actionId, status, reason, cash, proof ?? null, stop.id, stop.driver_id, status, cash, status);
     if (!result.changes && !(await receipt())) throw new HttpError(409, 'الطلب اتحدث بالفعل، حدّث القائمة');
     const updated = serializeStop(await stopById(stop.id));
     if (result.changes) notify(c, 'stop.status_changed', updated);
@@ -575,6 +577,10 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     if (body.status !== undefined) {
       if (!STATUSES.includes(body.status)) throw new HttpError(400, 'الحالة غلط');
       if (body.status === 'done') {
+        const expected = f.cod_amount ?? before.cod_amount;
+        if (Math.round((before.collected_amount ?? 0) * 100) !== Math.round(expected * 100)) {
+          throw new HttpError(409, 'مبلغ التحصيل مختلف عن المطلوب. اتصل بيا قبل ما تسلّم الطلب');
+        }
         const dependency = f.depends_on === undefined ? before.depends_on : f.depends_on;
         if (dependency && (await stopById(dependency))?.status !== 'done') {
           throw new HttpError(409, 'لازم تكمّل الاستلام المرتبط الأول');

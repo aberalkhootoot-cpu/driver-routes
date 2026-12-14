@@ -538,13 +538,26 @@ function complete(s, resetSlider) {
   closeModal.onClose = resetSlider;
   openModal(`
     <h2>${icon('banknote')} ${esc(t('how_much'))}</h2>
-    <input class="amount" type="number" id="amount" inputmode="decimal" required min="0" step="any" aria-label="${esc(t('how_much'))}">
-    <button class="btn-ok" id="ok">${icon('check')} ${esc(t('confirm'))}</button>
+    <p id="cashDue" class="cash-due">${esc(t('cash_due', { amount: fmtMoney(s.cod_amount) }))}</p>
+    <input class="amount" type="number" id="amount" inputmode="decimal" required min="0" step="any" aria-label="${esc(t('how_much'))}" aria-describedby="cashDue cashMismatch">
+    <p id="cashMismatch" class="cash-mismatch" aria-live="polite"></p>
+    <button class="btn-ok" id="ok" disabled>${icon('check')} ${esc(t('confirm'))}</button>
     <button class="btn-cancel" id="cancel">${esc(t('back'))}</button>`);
   $('cancel').onclick = () => { closeModal(); resetSlider?.(); };
   const amount = $('amount');
-  $('ok').onclick = () => {
-    if (!amount.reportValidity()) return;
+  const confirmAmount = $('ok');
+  const warning = $('cashMismatch');
+  function checkAmount() {
+    const valid = amount.validity.valid;
+    const difference = valid ? cashGapText(s.cod_amount, amount.valueAsNumber) : '';
+    warning.textContent = difference ? `${difference}. ${t('cash_call_first')}` : '';
+    amount.setAttribute('aria-invalid', String(!!difference));
+    confirmAmount.disabled = !valid || !!difference;
+    return !confirmAmount.disabled;
+  }
+  amount.oninput = checkAmount;
+  confirmAmount.onclick = () => {
+    if (!checkAmount()) return;
     closeModal();
     submitDone(s, amount.value);
   };

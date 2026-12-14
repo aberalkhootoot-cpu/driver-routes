@@ -9,6 +9,10 @@ const LANG_INFO = {
 
 const I18N = {
   en: {
+    cash_due: 'Amount due: {amount}',
+    cash_short: 'Short by {amount}',
+    cash_over: 'Over by {amount}',
+    cash_call_first: 'Call your supervisor before handing over the order.',
     imp_skipped: 'Skipped {n} existing stops',
     overdue: 'Overdue',
     history: 'Status and cash history',
@@ -77,6 +81,10 @@ const I18N = {
   },
 
   ar: {
+    cash_due: 'المطلوب تحصيله {amount}',
+    cash_short: 'ناقص {amount}',
+    cash_over: 'زيادة {amount}',
+    cash_call_first: 'اتصل بيا قبل ما تسلّم الطلب.',
     imp_skipped: 'تم تخطي {n} طلب موجود',
     overdue: 'متأخر',
     history: 'سجل الحالة والتحصيل',
@@ -143,6 +151,10 @@ const I18N = {
   },
 
   ur: {
+    cash_due: 'واجب الادا رقم {amount}',
+    cash_short: '{amount} کم ہے',
+    cash_over: '{amount} زیادہ ہے',
+    cash_call_first: 'آرڈر دینے سے پہلے انچارج کو کال کریں۔',
     imp_skipped: 'پہلے سے موجود {n} آرڈر چھوڑ دیے',
     overdue: 'تاخیر شدہ',
     history: 'حالت اور وصولی کی تاریخ',
@@ -242,6 +254,10 @@ function fmtNum(n) { return Number(n || 0).toLocaleString('en-US', { maximumFrac
 function fmtMoney(n) {
   const c = CURRENCIES[CURRENCY]?.[LANG] || CURRENCY;
   return `${fmtNum(Math.round((Number(n) || 0) * 100) / 100)} ${c}`;
+}
+function cashGapText(expected, collected) {
+  const gap = Math.round(collected * 100) - Math.round(expected * 100);
+  return gap ? t(gap < 0 ? 'cash_short' : 'cash_over', { amount: fmtMoney(Math.abs(gap) / 100) }) : '';
 }
 function setCurrency(c) { if (c) { CURRENCY = c; localStorage.setItem('currency', c); } }
 
