@@ -65,3 +65,25 @@ test('handles 60 random stops quickly', async () => {
   assert.equal(new Set(r.order).size, 60);
   assert.ok(Date.now() - t < 5000);
 });
+
+test('the fixed end changes stop order and is included in asymmetric driving time', async () => {
+  const durations = [[0, 1, 2, 8], [1, 0, 1, 1], [2, 1, 0, 50], [8, 1, 50, 0]];
+  const opts = { routing: 'osrm', osrmUrl: 'http://test', end: { lat: 24, lng: 55 },
+    fetchImpl: async () => Response.json({ code: 'Ok', durations }) };
+  const stops = [{ id: 1, lat: 25, lng: 55.1 }, { id: 2, lat: 25, lng: 55.2 }];
+  const route = await optimizeRoute(stops, { lat: 25, lng: 55 }, opts);
+  assert.deepEqual(route.order, [2, 1]);
+  assert.equal(route.cost, 4);
+});
+
+test('a round trip includes the return leg and never adds a customer stop', async () => {
+  const start = { lat: 25, lng: 55 };
+  const stops = [{ id: 5, lat: 25, lng: 55.5 }];
+  const open = await optimizeRoute(stops, start);
+  const round = await optimizeRoute(stops, start, { end: start });
+  assert.deepEqual(round.order, [5]);
+  assert.ok(Math.abs(round.cost - 2 * open.cost) < 1e-7);
+  const empty = await optimizeRoute([], start, { end: stops[0] });
+  assert.deepEqual(empty.order, []);
+  assert.ok(Math.abs(empty.cost - open.cost) < 1e-7);
+});

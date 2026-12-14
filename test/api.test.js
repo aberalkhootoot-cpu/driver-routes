@@ -76,7 +76,12 @@ test('full flow: driver, stops, optimize, driver app, done/failed', async () => 
   assert.equal(bulk.body.errors[0].index, 2);
   assert.equal(bulk.body.created[1].depends_on, pickup.body.id);
 
-  const opt = await call('POST', '/api/routes/optimize', { driver_id: d.body.id, date, start: { lat: 30.0, lng: 31.0 } });
+  const start = { lat: 30, lng: 31 };
+  const end = { lat: 30, lng: 31.7 };
+  const plan = { driver_id: d.body.id, date, start };
+  assert.equal((await call('POST', '/api/routes/optimize', plan)).status, 400);
+  assert.equal((await call('POST', '/api/routes/optimize', { ...plan, end: { lat: '', lng: 181 } })).status, 400);
+  const opt = await call('POST', '/api/routes/optimize', { ...plan, end });
   assert.equal(opt.status, 200);
   const names = opt.body.stops.map((s) => s.customer_name);
   // التسليم لعميل 2 لازم بعد الاستلام من المورد
@@ -94,6 +99,15 @@ test('full flow: driver, stops, optimize, driver app, done/failed', async () => 
   const route = await call('GET', `/api/driver/route?date=${date}`, null, tok);
   assert.equal(route.body.stops.length, 3);
   assert.equal(route.body.stops[0].seq, 1);
+
+  assert.deepEqual(route.body.start, start);
+  assert.deepEqual(route.body.end, end);
+  const mapLink = new URL(route.body.google_maps_url);
+  assert.equal(mapLink.searchParams.get('origin'), '30,31');
+  assert.equal(mapLink.searchParams.get('destination'), '30,31.7');
+  const gps = await call('POST', '/api/driver/route/optimize', { lat: 30, lng: 31.01, date }, tok);
+  assert.deepEqual(gps.body.start, { lat: 30, lng: 31.01 });
+  assert.deepEqual(gps.body.end, end);
 
   const first = route.body.stops[0];
   const done = await call('POST', `/api/driver/stops/${first.id}/done`, { collected_amount: 250 }, tok);

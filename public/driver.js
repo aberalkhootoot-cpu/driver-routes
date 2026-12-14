@@ -189,6 +189,11 @@ function drawMap() {
       .addTo(markersLayer);
   });
   const pending = stops.filter((s) => s.status === 'pending').map((s) => [s.lat, s.lng]);
+  if (state.route?.start) pending.unshift(state.route.start);
+  if (state.route?.end) {
+    pending.push(state.route.end);
+    L.circleMarker(state.route.end, { radius: 8, color: '#174a3b', fillOpacity: 0.9 }).bindTooltip(t('destination')).addTo(markersLayer);
+  }
   if (pending.length > 1) {
     L.polyline(pending, { color: '#fff', weight: 9, opacity: 0.9 }).addTo(lineLayer);
     L.polyline(pending, { color: '#0b1220', weight: 4, opacity: 0.75, dashArray: '1 10', lineCap: 'round' }).addTo(lineLayer);
@@ -199,7 +204,8 @@ function drawMap() {
 function fitAll() {
   const stops = state.route?.stops || [];
   if (!stops.length) return;
-  map.fitBounds(L.latLngBounds(stops.map((s) => [s.lat, s.lng])), {
+  const points = [...stops, state.route.start, state.route.end].filter(Boolean);
+  map.fitBounds(L.latLngBounds(points.map((s) => [s.lat, s.lng])), {
     paddingTopLeft: [30, 100], paddingBottomRight: [30, sheetHeight() + 30], maxZoom: 15,
   });
 }
@@ -258,6 +264,7 @@ function renderCard() {
           <div><b style="color:var(--red)">${sm.failed}</b>${esc(t('failed'))}</div>
         </div>
         ${sm.cod_expected ? `<div class="cashsum">${icon('wallet')} ${esc(t('cash_with_you'))}: ${m(sm.cod_collected)}</div>` : ''}
+        ${state.route.end ? `<a class="btn-soft" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${state.route.end.lat},${state.route.end.lng}&travelmode=driving">${esc(t('destination'))}</a>` : ''}
         <button class="btn-soft" id="review">${icon('list')} ${esc(t('review'))}</button>
       </div>`;
     $('review').onclick = () => select(stops[0].id);
@@ -502,10 +509,13 @@ async function load(selectId) {
 }
 
 async function optimizeFromHere() {
-  if (!state.me) { toast(t('gps_wait'), 3500); return; }
+  if (!navigator.geolocation) { toast(t('gps_wait'), 3500); return; }
   if (!confirm(t('reorder_q'))) return;
   try {
-    await api('POST', '/api/driver/route/optimize', state.me);
+    const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
+      resolve, () => reject(new Error(t('gps_wait'))), { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
+    ));
+    await api('POST', '/api/driver/route/optimize', { lat: position.coords.latitude, lng: position.coords.longitude });
     toast(t('reordered'));
     didFit = false;
     await load(null);

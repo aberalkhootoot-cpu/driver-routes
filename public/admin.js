@@ -263,13 +263,19 @@ function drawMap(fit) {
       .addTo(layer);
   });
   if (st.route) {
-    const pts = st.stops.map((s) => [s.lat, s.lng]);
+    const pts = st.stops.filter(s => s.status === 'pending').map(s => [s.lat, s.lng]);
+    if (st.route.start) pts.unshift(st.route.start);
+    if (st.route.end) pts.push(st.route.end);
+    for (const [point, label] of [[st.route.start, 'route_start'], [st.route.end, 'destination']]) {
+      if (point) L.circleMarker(point, { radius: 8, color: '#174a3b', fillOpacity: 0.9 }).bindTooltip(t(label)).addTo(layer);
+    }
     if (pts.length > 1) {
       L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(layer);
       L.polyline(pts, { color: '#4f46e5', weight: 4, opacity: 0.85, dashArray: '1 9', lineCap: 'round' }).addTo(layer);
     }
   }
-  if (fit && st.stops.length) map.fitBounds(L.latLngBounds(st.stops.map((s) => [s.lat, s.lng])).pad(0.15));
+  const bounds = [...st.stops, st.route?.start, st.route?.end].filter(Boolean);
+  if (fit && bounds.length) map.fitBounds(L.latLngBounds(bounds.map(s => [s.lat, s.lng])).pad(0.15), { maxZoom: 16 });
 }
 
 // ---------------- stop form ----------------
@@ -406,20 +412,51 @@ $('importForm').onsubmit = async (e) => {
 };
 
 // ---------------- route actions ----------------
-$('optimize').onclick = async () => {
-  const driverId = currentDriverId();
-  if (!driverId) return;
-  $('optimize').disabled = true;
+const routeForm = $('routeForm');
+const asCoords = (p) => p ? `${p.lat}, ${p.lng}` : '';
+$('optimize').onclick = () => {
+  const route = st.route;
+  if (!route || route.driver?.id !== currentDriverId() || route.date !== $('date').value) return;
+  routeForm.dataset.driverId = route.driver.id;
+  routeForm.dataset.date = route.date;
+  $('routeStart').value = asCoords(route.start);
+  $('routeEnd').value = asCoords(route.end);
+  $('roundTrip').checked = !!route.end && asCoords(route.start) === asCoords(route.end);
+  $('routeEnd').disabled = $('roundTrip').checked;
+  $('routeError').textContent = '';
+  $('routeDlg').showModal();
+};
+$('roundTrip').onchange = () => { $('routeEnd').disabled = $('roundTrip').checked; };
+$('cancelRoute').onclick = () => $('routeDlg').close();
+routeForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if ($('sortRoute').disabled) return;
+  $('sortRoute').disabled = true;
+  const startText = $('routeStart').value.trim();
+  const endText = $('roundTrip').checked ? startText : $('routeEnd').value.trim();
+  const parse = async (url, label) => {
+    try { return await api('POST', '/api/parse-link', { url }); }
+    catch (e) { throw new Error(t(label) + ' — ' + e.message); }
+  };
+  const driverId = Number(routeForm.dataset.driverId);
+  const date = routeForm.dataset.date;
+  $('routeError').textContent = t('f_searching');
   try {
-    const r = await api('POST', '/api/routes/optimize', { driver_id: driverId, date: $('date').value });
+    const start = await parse(startText, 'route_start');
+    const end = endText === startText ? start : await parse(endText, 'route_end');
+    const r = await api('POST', '/api/routes/optimize', { driver_id: driverId, date, start, end });
+    $('routeDlg').close();
     const o = r.optimization;
     toast(o.source === 'osrm' ? t('opt_osrm', { m: Math.round(o.cost / 60) }) : t('opt_straight', { km: o.cost.toFixed(1) }), 4000);
     await loadStops();
-  } catch (e) { toast(e.message); } finally { $('optimize').disabled = false; }
+  } catch (e) { $('routeError').textContent = e.message; } finally { $('sortRoute').disabled = false; }
 };
 $('openGmaps').onclick = () => {
-  if (st.route?.google_maps_url) window.open(st.route.google_maps_url, '_blank');
-  else toast(t('no_pending'));
+  const links = st.route?.google_maps_urls || [];
+  if (!links.length) return toast(t('no_pending'));
+  if (links.length === 1) return window.open(links[0], '_blank', 'noopener');
+  $('mapLegs').innerHTML = links.map((url, i) => `<p><a href="${esc(url)}" target="_blank" rel="noopener">${esc(t('leg', { n: i + 1 }))}</a></p>`).join('');
+  $('mapLinksDlg').showModal();
 };
 $('newStop').onclick = () => openStopForm();
 $('reload').onclick = () => loadStops();

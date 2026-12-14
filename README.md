@@ -39,7 +39,7 @@ Built for drivers who don't read much: big buttons, colors and icons, and as few
 ![Operations dashboard](docs/screenshots/ops-dashboard.png)
 
 - Today's stops in route order, with a live summary: deliveries, pickups, done, problems, pieces, and cash collected against cash expected.
-- **Best route** button, and **Open in Google Maps** for the whole route.
+- **Best route** asks for the starting point and final destination (or return to start), saves them for that driver and date, and **Open in Google Maps** for the whole route.
 - **Paste from Excel** to add many stops at once.
 - Move a stop to another driver from the table.
 - Manage drivers, and set each driver's language.
@@ -230,7 +230,7 @@ curl -X POST https://YOUR-SERVER/api/stops \
 | | |
 |---|---|
 | `GET /api/routes?driver_id=&date=` | The sorted route, a `summary`, and a `google_maps_url` for the first 10 stops |
-| `POST /api/routes/optimize` | `{ "driver_id", "date"?, "start"?: { "lat", "lng" } }` |
+| `POST /api/routes/optimize` | `{ "driver_id", "date"?, "start": { "lat", "lng" }, "end": { "lat", "lng" } }` |
 | `PUT /api/routes/order` | Manual order: `{ "driver_id", "date", "order": [ids...] }` |
 
 `summary` = `{ total, pending, done, failed, deliveries, pickups, pieces, cod_expected, cod_collected }`
@@ -241,7 +241,7 @@ curl -X POST https://YOUR-SERVER/api/stops \
 |---|---|
 | `POST /api/driver/login` | `{ "phone", "pin" }` → `{ token, driver }` |
 | `GET /api/driver/route?date=` | The driver's route |
-| `POST /api/driver/route/optimize` | `{ "lat", "lng" }`: sort from the current location |
+| `POST /api/driver/route/optimize` | `{ "lat", "lng" }`: sort from the current location to the saved destination |
 | `POST /api/driver/stops/:id/done` | `collected_amount` (required for cash stops, enter 0 if nothing was collected), `proof` (image)? |
 | `POST /api/driver/stops/:id/failed` | `reason`, `proof`? |
 | `POST /api/driver/stops/:id/undo` | Back to pending |

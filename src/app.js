@@ -230,39 +230,71 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return s;
   }
 
-  function googleRouteUrl(stops) {
-    const pending = stops.filter((s) => s.status === 'pending').slice(0, 10);
-    if (!pending.length) return null;
-    const last = pending[pending.length - 1];
-    const way = pending.slice(0, -1).map((s) => `${s.lat},${s.lng}`).join('|');
-    return `https://www.google.com/maps/dir/?api=1&destination=${last.lat},${last.lng}${way ? `&waypoints=${encodeURIComponent(way)}` : ''}&travelmode=driving`;
+  function googleRouteUrls(stops, start, end) {
+    const pending = stops.filter((s) => s.status === 'pending');
+    if (end) pending.push(end);
+    const coord = (p) => `${p.lat},${p.lng}`;
+    const urls = [];
+    let origin = start;
+    // Mobile Google Maps URLs support three intermediate waypoints per link.
+    for (let i = 0; i < pending.length; i += 4) {
+      const legs = pending.slice(i, i + 4);
+      const last = legs.pop();
+      const params = new URLSearchParams({ api: '1', destination: coord(last), travelmode: 'driving' });
+      if (origin) params.set('origin', coord(origin));
+      if (legs.length) params.set('waypoints', legs.map(coord).join('|'));
+      urls.push('https://www.google.com/maps/dir/?' + params);
+      origin = last;
+    }
+    return urls;
+  }
+
+  async function routePoints(driverId, date) {
+    const row = await db.get('SELECT * FROM route_points WHERE driver_id = ? AND date = ?', driverId, date);
+    return row ? { start: { lat: row.start_lat, lng: row.start_lng }, end: { lat: row.end_lat, lng: row.end_lng } }
+      : { start: config.depot || null, end: null };
   }
 
   async function routePayload(driverId, date) {
     const stops = await routeStops(driverId, date);
     const d = await driverById(driverId);
+    const { start, end } = await routePoints(driverId, date);
+    const links = googleRouteUrls(stops, start, end);
     return {
       driver: d ? { id: d.id, name: d.name, phone: d.phone } : null,
-      date,
+      date, start, end,
       summary: summary(stops),
-      google_maps_url: googleRouteUrl(stops),
+      google_maps_url: links[0] || null, google_maps_urls: links,
       stops,
     };
   }
 
-  async function optimizeFor(driverId, date, start) {
+  function routePoint(value) {
+    const valid = (n, limit) => (typeof n === 'number' || (typeof n === 'string' && n.trim() !== '')) &&
+      Number.isFinite(Number(n)) && Math.abs(Number(n)) <= limit;
+    if (!valid(value?.lat, 90) || !valid(value?.lng, 180)) throw new HttpError(400, 'حدّد نقطة البداية ونقطة النهاية للمسار');
+    return { lat: Number(value.lat), lng: Number(value.lng) };
+  }
+
+  async function optimizeFor(driverId, date, from, to) {
+    const saved = await routePoints(driverId, date);
+    const start = routePoint(from === undefined ? saved.start : from);
+    const end = routePoint(to === undefined ? saved.end : to);
     const all = await db.all('SELECT * FROM stops WHERE driver_id = ? AND date = ?', driverId, date);
     const finished = all
       .filter((s) => s.status !== 'pending')
       .sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
     const pending = all.filter((s) => s.status === 'pending');
-    const result = await optimizeRoute(pending, start || config.depot || null, {
+    const result = await optimizeRoute(pending, start, { end,
       routing: config.routing, osrmUrl: config.osrmUrl, fetchImpl,
     });
     let n = 1;
     const updates = [];
     for (const s of finished) updates.push(['UPDATE stops SET seq = ? WHERE id = ?', [n++, s.id]]);
     for (const id of result.order) updates.push(['UPDATE stops SET seq = ? WHERE id = ?', [n++, id]]);
+    updates.push([`INSERT INTO route_points (driver_id,date,start_lat,start_lng,end_lat,end_lng) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(driver_id,date) DO UPDATE SET start_lat=excluded.start_lat, start_lng=excluded.start_lng,
+      end_lat=excluded.end_lat, end_lng=excluded.end_lng`, [driverId, date, start.lat, start.lng, end.lat, end.lng]]);
     await db.batch(updates);
     return { ...(await routePayload(driverId, date)), optimization: { source: result.source, cost: result.cost, unit: result.unit } };
   }
@@ -324,9 +356,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
 
   drv.post('/route/optimize', async (c) => {
     const { body } = await readInput(c);
-    const start = body.lat !== null && body.lat !== undefined && Number.isFinite(+body.lat) && Number.isFinite(+body.lng)
-      ? { lat: +body.lat, lng: +body.lng } : null;
-    return c.json(await optimizeFor(c.get('driver').id, body.date || today(), start));
+    return c.json(await optimizeFor(c.get('driver').id, body.date || today(), routePoint(body)));
   });
 
   drv.post('/stops/:id/done', async (c) => {
@@ -529,9 +559,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     const { body } = await readInput(c);
     const driverId = Number(body.driver_id);
     if (!(await driverById(driverId))) throw new HttpError(400, 'driver_id مطلوب');
-    const start = body.start && Number.isFinite(+body.start.lat) && Number.isFinite(+body.start.lng)
-      ? { lat: +body.start.lat, lng: +body.start.lng } : null;
-    return c.json(await optimizeFor(driverId, body.date || today(), start));
+    return c.json(await optimizeFor(driverId, body.date || today(), body.start, body.end));
   });
 
   admin.put('/routes/order', async (c) => {

@@ -38,6 +38,13 @@ const SCHEMA = [
   )`,
   'CREATE INDEX IF NOT EXISTS idx_stops_driver_date ON stops(driver_id, date)',
   'CREATE INDEX IF NOT EXISTS idx_stops_ref ON stops(external_ref)',
+  `CREATE TABLE IF NOT EXISTS route_points (
+    driver_id INTEGER NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    start_lat REAL NOT NULL, start_lng REAL NOT NULL,
+    end_lat REAL NOT NULL, end_lng REAL NOT NULL,
+    PRIMARY KEY (driver_id, date)
+  )`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token       TEXT PRIMARY KEY,
     driver_id   INTEGER NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,

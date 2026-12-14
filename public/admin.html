@@ -202,6 +202,27 @@
     </section>
   </div>
 
+  <dialog id="routeDlg">
+    <form id="routeForm">
+      <h2 data-i18n="optimize"></h2>
+      <label class="full"><span data-i18n="route_start"></span>
+        <input id="routeStart" required placeholder="https://maps.app.goo.gl/...">
+      </label>
+      <label class="full"><span data-i18n="route_end"></span>
+        <input id="routeEnd" required placeholder="https://maps.app.goo.gl/...">
+      </label>
+      <label class="full" style="flex-direction:row;align-items:center"><input type="checkbox" id="roundTrip"><span data-i18n="round_trip"></span></label>
+      <div class="full muted" id="routeError" role="status"></div>
+      <div class="actions">
+        <button type="button" id="cancelRoute" data-i18n="cancel"></button>
+        <button type="submit" class="primary" id="sortRoute" data-i18n="optimize"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="mapLinksDlg"><form method="dialog">
+    <h2 data-i18n="open_gmaps"></h2><div id="mapLegs" class="full"></div>
+    <div class="actions"><button data-i18n="close"></button></div>
+  </form></dialog>
   <dialog id="stopDlg">
     <form id="stopForm" method="dialog">
       <h2 id="stopTitle"></h2>

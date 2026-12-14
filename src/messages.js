@@ -6,6 +6,7 @@
 const LANGS = ['ar', 'en', 'ur'];
 
 const MESSAGES = {
+  'حدّد نقطة البداية ونقطة النهاية للمسار': { en: 'Set the route start and destination in Operations first', ur: 'پہلے آپریشنز میں راستے کا آغاز اور منزل مقرر کریں' },
   'driver_id مطلوب': { en: 'driver_id is required', ur: 'driver_id ضروری ہے' },
   'order مطلوب': { en: 'order is required', ur: 'order ضروری ہے' },
   'أقصى عدد 500 طلب في المرة': { en: 'Maximum 500 stops per request', ur: 'ایک بار میں زیادہ سے زیادہ 500 آرڈر' },

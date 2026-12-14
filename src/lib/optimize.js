@@ -97,9 +97,10 @@ function prefixCosts(route, m) {
 }
 
 /** تحسين المسار: 2-opt وOr-opt، وكل تغيير بيتحسب فرقه بس (من غير ما نعيد حساب المسار كله). */
-function improve(route, m, feasible, fixedFirst) {
+function improve(route, m, feasible, fixedFirst, endNode) {
   const lo = fixedFirst ? 1 : 0;
-  const w = (a, b) => (a === undefined || b === undefined ? 0 : m[a][b]);
+  // The fixed destination is the successor beyond the final movable stop.
+  const w = (a, b = endNode) => (a === undefined || b === undefined ? 0 : m[a][b]);
   const n = route.length;
   let improved = true;
   let passes = 0;
@@ -137,7 +138,7 @@ function improve(route, m, feasible, fixedFirst) {
       }
     }
   }
-  return { route, cost: pathCost(route, m) };
+  return { route, cost: pathCost(route, m) + w(route[route.length - 1], endNode) };
 }
 
 /**
@@ -146,8 +147,9 @@ function improve(route, m, feasible, fixedFirst) {
  * يرجع { order: [stopId...], cost, unit, source }
  */
 async function optimizeRoute(stops, start = null, opts = {}) {
-  if (stops.length === 0) return { order: [], cost: 0, unit: 'km', source: 'none' };
+  if (stops.length === 0 && !(start && opts.end)) return { order: [], cost: 0, unit: 'km', source: 'none' };
   const points = start ? [start, ...stops] : [...stops];
+  const endNode = opts.end ? points.push(opts.end) - 1 : undefined;
   const offset = start ? 1 : 0;
   const { matrix: m, source, unit } = await buildMatrix(points, opts);
 
@@ -164,7 +166,7 @@ async function optimizeRoute(stops, start = null, opts = {}) {
   let best = null;
   if (start) {
     const nn = nearestNeighbour(0, [0, ...stopNodes], m, before);
-    best = improve(nn, m, feasible, true);
+    best = improve(nn, m, feasible, true, endNode);
   } else {
     // مفيش نقطة بداية: جرّب البداية من كل نقطة ممكنة وخد الأحسن
     let candidates = stopNodes.filter((n) => !before.has(n));
@@ -172,7 +174,7 @@ async function optimizeRoute(stops, start = null, opts = {}) {
     // عدد البدايات اللي بنجربها على قد حجم المسار (عشان الحساب يفضل سريع)
     const tries = Math.max(3, Math.min(30, Math.floor(6000 / (stopNodes.length * stopNodes.length))));
     for (const s of candidates.slice(0, tries)) {
-      const r = improve(nearestNeighbour(s, stopNodes, m, before), m, feasible, false);
+      const r = improve(nearestNeighbour(s, stopNodes, m, before), m, feasible, false, endNode);
       if (!best || r.cost < best.cost) best = r;
     }
   }
