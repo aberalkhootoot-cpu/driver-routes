@@ -6,7 +6,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const money = (v) => `<span class="n">${esc(fmtMoney(v))}</span>`;
 
 const st = { key: localStorage.getItem('admin_key'), drivers: [], stops: [], route: null, selected: null, editing: null, today: null };
-let map, layer, refreshTimer;
+let map, refreshTimer;
 let mapCheckVersion = 0;
 
 async function api(method, url, body) {
@@ -72,7 +72,7 @@ document.querySelectorAll('[data-tab]').forEach((b) => {
     document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
     $('tab-stops').classList.toggle('hidden', b.dataset.tab !== 'stops');
     $('tab-drivers').classList.toggle('hidden', b.dataset.tab !== 'drivers');
-    if (b.dataset.tab === 'stops') setTimeout(() => map.invalidateSize(), 50);
+    if (b.dataset.tab === 'stops') setTimeout(() => map.resize(), 50);
   };
 });
 
@@ -266,46 +266,41 @@ function selectStop(id) {
   renderRows();
   drawMap(false);
   const s = st.stops.find((x) => x.id === id);
-  if (s) map.setView([s.lat, s.lng], Math.max(map.getZoom(), 14));
+  if (s) map.focus(s);
   document.querySelector(`tr[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
 // ---------------- map ----------------
 function initMap() {
-  map = L.map('amap').setView([25.2048, 55.2708], 11);
-  addStreetBasemap(map);
-  layer = L.layerGroup().addTo(map);
+  map = createRouteMap($('amap'));
 }
 
 function drawMap(fit) {
-  layer.clearLayers();
-  st.stops.forEach((s, i) => {
-    const sel = s.id === st.selected;
+  const markers = st.stops.map((s, i) => {
+    const selected = s.id === st.selected;
     const label = s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? i + 1);
-    const ic = L.divIcon({
-      className: '',
-      html: `<div class="mk${sel ? ' sel' : ''}"><div class="b ${grad(s)}">${label}</div></div>`,
-      iconSize: [36, 46], iconAnchor: [18, 44],
-    });
-    L.marker([s.lat, s.lng], { icon: ic, zIndexOffset: sel ? 1000 : 0 })
-      .bindTooltip(`${esc(t(s.type))} · ${esc(s.customer_name)}${s.cod_amount ? ` · ${esc(fmtMoney(s.cod_amount))}` : ''}`)
-      .on('click', () => selectStop(s.id))
-      .addTo(layer);
+    return {
+      point: s, priority: selected ? 1000 : 0, size: [36, 46], anchor: [18, 44],
+      html: `<div class="mk${selected ? ' sel' : ''}"><div class="b ${grad(s)}">${label}</div></div>`,
+      title: `${t(s.type)} · ${s.customer_name}${s.cod_amount ? ` · ${fmtMoney(s.cod_amount)}` : ''}`,
+      onSelect: () => selectStop(s.id),
+    };
   });
+  const points = [];
+  const path = [];
   if (st.route) {
-    const pts = st.stops.filter(s => s.status === 'pending').map(s => [s.lat, s.lng]);
-    if (st.route.start) pts.unshift(st.route.start);
-    if (st.route.end) pts.push(st.route.end);
-    for (const [point, label] of [[st.route.start, 'route_start'], [st.route.end, 'destination']]) {
-      if (point) L.circleMarker(point, { radius: 8, color: '#174a3b', fillOpacity: 0.9 }).bindTooltip(t(label)).addTo(layer);
+    if (st.route.start) {
+      path.push(st.route.start);
+      points.push({ point: st.route.start, title: t('route_start') });
     }
-    if (pts.length > 1) {
-      L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(layer);
-      L.polyline(pts, { color: '#963f00', weight: 4, opacity: 0.85, dashArray: '1 9', lineCap: 'round' }).addTo(layer);
+    path.push(...st.stops.filter(stop => stop.status === 'pending'));
+    if (st.route.end) {
+      path.push(st.route.end);
+      points.push({ point: st.route.end, title: t('destination') });
     }
   }
-  const bounds = [...st.stops, st.route?.start, st.route?.end].filter(Boolean);
-  if (fit && bounds.length) map.fitBounds(L.latLngBounds(bounds.map(s => [s.lat, s.lng])).pad(0.15), { maxZoom: 16 });
+  map.draw({ markers, points, path });
+  if (fit) map.fit([...st.stops, ...points.map(item => item.point)]);
 }
 
 // ---------------- stop form ----------------

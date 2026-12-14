@@ -349,6 +349,9 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   }
 
   // ---------------- public ----------------
+  app.get('/api/browser-map', (c) => c.json(
+    { googleMapsBrowserKey: config.googleMapsBrowserKey || '' }, 200, { 'Cache-Control': 'no-store' }
+  ));
   app.get('/api/health', async (c) => {
     await db.get('SELECT 1 FROM stop_history LIMIT 1');
     return c.json({ ok: true });

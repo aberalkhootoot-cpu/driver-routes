@@ -7,6 +7,7 @@ function makeConfig(env = {}) {
     // osrm = مسافات بالطرق الحقيقية (مع رجوع تلقائي للخط المستقيم لو فشل) | straight = خط مستقيم فقط
     routing: env.ROUTING || 'osrm',
     osrmUrl: (env.OSRM_URL || 'https://router.project-osrm.org').replace(/\/$/, ''),
+    googleMapsBrowserKey: env.GOOGLE_MAPS_BROWSER_KEY || '',
     googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || '',
     webhookUrl: env.WEBHOOK_URL || '',
     depot:

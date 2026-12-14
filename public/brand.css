@@ -27,3 +27,10 @@
 .map-preview iframe { display: block; width: 100%; height: clamp(200px, 55dvh, 540px); border: 0; }
 .map-preview > footer a { color: var(--aber-orange-ink); font-weight: 700; }
 .map-preview .map-close { border: 1px solid var(--aber-border); border-radius: 10px; background: white; min-height: 44px; padding: 0 14px; font-weight: 700; }
+
+#amap.route-map-host { position: relative; }
+.route-map-surface { position: absolute; inset: 0; }
+#map .route-map-google { bottom: var(--sheet-h, 360px); }
+.google-route-marker { position: absolute; display: block; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; box-shadow: none; }
+.google-route-marker:focus-visible { outline: 2px solid var(--aber-ink); }
+.google-route-endpoint { width: 16px; height: 16px; background: #174a3b; border: 2px solid #fff; border-radius: 50%; }

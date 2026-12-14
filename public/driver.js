@@ -22,7 +22,7 @@ const state = {
   photos: {}, // stopId -> File (صورة الإثبات قبل التسليم)
 };
 
-let map, markersLayer, lineLayer, meMarker, didFit = false;
+let map, didFit = false;
 
 // ================= helpers =================
 async function api(method, url, body, signal) {
@@ -156,18 +156,13 @@ const sheetHeight = () => $('card').offsetHeight || 360;
 
 function initMap() {
   if (map) return;
-  map = L.map('map', { zoomControl: false }).setView([25.2048, 55.2708], 11);
-  addStreetBasemap(map);
-  lineLayer = L.layerGroup().addTo(map);
-  markersLayer = L.layerGroup().addTo(map);
+  map = createRouteMap($('map'), { driver: true, sheetHeight });
   new ResizeObserver(() => document.documentElement.style.setProperty('--sheet-h', `${sheetHeight()}px`)).observe($('card'));
 
   if ('geolocation' in navigator) {
     navigator.geolocation.watchPosition((p) => {
       state.me = { lat: p.coords.latitude, lng: p.coords.longitude };
-      const ic = L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
-      if (!meMarker) meMarker = L.marker([state.me.lat, state.me.lng], { icon: ic, interactive: false, zIndexOffset: -100 }).addTo(map);
-      else meMarker.setLatLng([state.me.lat, state.me.lng]);
+      map.locate(state.me);
     }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
   }
 }
@@ -176,51 +171,35 @@ const COLORS = { delivery: '#2563eb', pickup: '#7c3aed', done: '#16a34a', failed
 const keyOf = (s) => (s.status === 'pending' ? s.type : s.status);
 
 function drawMap() {
-  markersLayer.clearLayers();
-  lineLayer.clearLayers();
   const stops = state.route?.stops || [];
-  stops.forEach((s, i) => {
-    const k = keyOf(s);
-    const fin = s.status !== 'pending';
-    const sel = s.id === state.selectedId;
+  const markers = stops.map((s, i) => {
+    const color = COLORS[keyOf(s)];
+    const finished = s.status !== 'pending';
+    const selected = s.id === state.selectedId;
     const label = s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq || i + 1);
-    const cash = s.has_cod && !fin ? `<span class="cb">${icon('banknote')}</span>` : '';
-    const ic = L.divIcon({
-      className: '',
-      html: `<div class="mk${sel ? ' sel' : ''}${fin && !sel ? ' fin' : ''}" style="color:${COLORS[k]};animation-delay:${Math.min(i * 40, 600)}ms"><div class="b" style="background:${COLORS[k]}">${label}</div>${cash}</div>`,
-      iconSize: [40, 50], iconAnchor: [20, 48],
-    });
-    L.marker([s.lat, s.lng], { icon: ic, zIndexOffset: sel ? 1000 : fin ? 0 : 200 })
-      .on('click', () => { vibrate(15); select(s.id, false); })
-      .addTo(markersLayer);
+    const cash = s.has_cod && !finished ? `<span class="cb">${icon('banknote')}</span>` : '';
+    return {
+      point: s, priority: selected ? 1000 : finished ? 0 : 200, size: [40, 50], anchor: [20, 48],
+      html: `<div class="mk${selected ? ' sel' : ''}${finished && !selected ? ' fin' : ''}" style="color:${color};animation-delay:${Math.min(i * 40, 600)}ms"><div class="b" style="background:${color}">${label}</div>${cash}</div>`,
+      title: `${i + 1} · ${s.customer_name}`,
+      onSelect: () => { vibrate(15); select(s.id, false); },
+    };
   });
-  const pending = stops.filter((s) => s.status === 'pending').map((s) => [s.lat, s.lng]);
-  if (state.route?.start) pending.unshift(state.route.start);
+  const path = stops.filter(s => s.status === 'pending');
+  const points = [];
+  if (state.route?.start) path.unshift(state.route.start);
   if (state.route?.end) {
-    pending.push(state.route.end);
-    L.circleMarker(state.route.end, { radius: 8, color: '#174a3b', fillOpacity: 0.9 }).bindTooltip(t('destination')).addTo(markersLayer);
+    path.push(state.route.end);
+    points.push({ point: state.route.end, title: t('destination') });
   }
-  if (pending.length > 1) {
-    L.polyline(pending, { color: '#fff', weight: 9, opacity: 0.9 }).addTo(lineLayer);
-    L.polyline(pending, { color: '#963f00', weight: 4, opacity: 0.75, dashArray: '1 10', lineCap: 'round' }).addTo(lineLayer);
+  map.draw({ markers, path, points });
+  if (!didFit && stops.length) {
+    map.fit([...stops, state.route.start, state.route.end].filter(Boolean));
+    didFit = true;
   }
-  if (!didFit && stops.length) { fitAll(); didFit = true; }
 }
 
-function fitAll() {
-  const stops = state.route?.stops || [];
-  if (!stops.length) return;
-  const points = [...stops, state.route.start, state.route.end].filter(Boolean);
-  map.fitBounds(L.latLngBounds(points.map((s) => [s.lat, s.lng])), {
-    paddingTopLeft: [30, 100], paddingBottomRight: [30, sheetHeight() + 30], maxZoom: 15,
-  });
-}
-
-function panToStop(s) {
-  const z = Math.max(map.getZoom(), 14);
-  const pt = map.project([s.lat, s.lng], z).add([0, (sheetHeight() - 90) / 2]);
-  map.flyTo(map.unproject(pt, z), z, { duration: 0.6 });
-}
+function panToStop(s) { map.focus(s); }
 
 // ================= header =================
 function renderHeader() {
@@ -666,7 +645,7 @@ function start() {
   $('login').classList.add('hidden');
   $('app').classList.remove('hidden');
   initMap();
-  setTimeout(() => map.invalidateSize(), 50);
+  setTimeout(() => map.resize(), 50);
   load(null).catch((e) => toast(e.message, 4000));
   readOutbox().then(flushOutbox).catch(() => {});
   clearInterval(start.timer);
