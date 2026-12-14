@@ -1,0 +1,29 @@
+:root {
+  --aber-orange: #e88a2a;
+  --aber-orange-ink: #963f00;
+  --aber-cream: #fff3dd;
+  --aber-paper: #fcfaf6;
+  --aber-ink: #292821;
+  --aber-gray: #666257;
+  --aber-border: #e7dfd2;
+}
+
+.map-preview {
+  max-width: min(760px, calc(100vw - 24px));
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--aber-border);
+  border-radius: 18px;
+  color: var(--aber-ink);
+  background: var(--aber-paper);
+  box-shadow: 0 20px 64px #2928214d;
+}
+
+.map-preview::backdrop { background: #29282199; }
+.map-preview > header, .map-preview > footer { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.map-preview > header { color: var(--aber-ink); background: var(--aber-paper); box-shadow: none; }
+.map-preview > header::after { display: none; }
+.map-preview > header strong { flex: 1; }
+.map-preview iframe { display: block; width: 100%; height: clamp(200px, 55dvh, 540px); border: 0; }
+.map-preview > footer a { color: var(--aber-orange-ink); font-weight: 700; }
+.map-preview .map-close { border: 1px solid var(--aber-border); border-radius: 10px; background: white; min-height: 44px; padding: 0 14px; font-weight: 700; }

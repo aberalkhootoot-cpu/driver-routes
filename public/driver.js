@@ -196,7 +196,7 @@ function drawMap() {
   }
   if (pending.length > 1) {
     L.polyline(pending, { color: '#fff', weight: 9, opacity: 0.9 }).addTo(lineLayer);
-    L.polyline(pending, { color: '#0b1220', weight: 4, opacity: 0.75, dashArray: '1 10', lineCap: 'round' }).addTo(lineLayer);
+    L.polyline(pending, { color: '#963f00', weight: 4, opacity: 0.75, dashArray: '1 10', lineCap: 'round' }).addTo(lineLayer);
   }
   if (!didFit && stops.length) { fitAll(); didFit = true; }
 }
@@ -264,7 +264,7 @@ function renderCard() {
           <div><b style="color:var(--red)">${sm.failed}</b>${esc(t('failed'))}</div>
         </div>
         ${sm.cod_expected ? `<div class="cashsum">${icon('wallet')} ${esc(t('cash_with_you'))}: ${m(sm.cod_collected)}</div>` : ''}
-        ${state.route.end ? `<a class="btn-soft" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${state.route.end.lat},${state.route.end.lng}&travelmode=driving">${esc(t('destination'))}</a>` : ''}
+        ${state.route.end ? `<a class="btn-soft" target="${mapsExternalTarget()}" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${state.route.end.lat},${state.route.end.lng}&travelmode=driving">${esc(t('destination'))}</a>` : ''}
         <button class="btn-soft" id="review">${icon('list')} ${esc(t('review'))}</button>
       </div>`;
     $('review').onclick = () => select(stops[0].id);
@@ -291,9 +291,10 @@ function renderCard() {
     ? `
     <div class="acts">
       <a class="act call ${s.phone ? '' : 'off'}" href="tel:${esc(s.phone)}"><span class="circ">${icon('phone')}</span>${esc(t('call'))}</a>
-      <a class="act wa ${wa ? '' : 'off'}" href="https://wa.me/${wa}" target="_blank" rel="noopener"><span class="circ">${icon('message-circle')}</span>${esc(t('whatsapp'))}</a>
-      <a class="act go" href="${esc(s.nav_url)}" target="_blank" rel="noopener"><span class="circ">${icon('navigation')}</span>${esc(t('navigate'))}</a>
+      <a class="act wa ${wa ? '' : 'off'}" href="https://wa.me/${wa}" target="${mapsExternalTarget()}" rel="noopener"><span class="circ">${icon('message-circle')}</span>${esc(t('whatsapp'))}</a>
+      <a class="act go" href="${esc(s.nav_url)}" target="${mapsExternalTarget()}" rel="noopener"><span class="circ">${icon('navigation')}</span>${esc(t('navigate'))}</a>
     </div>
+    <button type="button" class="map-link" id="previewMap">${icon('map-pin')} ${esc(t('google_maps'))}</button>
     <div class="complete">
       <button class="cam ${photo ? 'has' : ''}" id="camBtn" data-i18n-title="photo">${photo ? `<img src="${URL.createObjectURL(photo)}" alt="">` : icon('camera')}</button>
       <div class="slider" id="slider">
@@ -337,6 +338,7 @@ function renderCard() {
   const q = (sel) => card.querySelector(sel);
   if (q('[data-act=fail]')) q('[data-act=fail]').onclick = () => openFail(s);
   if (q('[data-act=undo]')) q('[data-act=undo]').onclick = () => act(() => api('POST', `/api/driver/stops/${s.id}/undo`), () => toast(t('undo')), s.id);
+  if (q('#previewMap')) q('#previewMap').onclick = () => showGoogleMap(s.lat, s.lng);
   if (q('#camBtn')) {
     q('#camBtn').onclick = () => {
       const input = $('camInput');

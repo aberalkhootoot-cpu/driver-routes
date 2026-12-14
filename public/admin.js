@@ -167,6 +167,7 @@ async function loadStops() {
   renderChips();
   renderRows();
   drawMap(true);
+  $('previewStop').disabled = !st.stops.some(s => s.id === st.selected);
 }
 
 function renderChips() {
@@ -234,6 +235,7 @@ function renderRows() {
 
 function selectStop(id) {
   st.selected = id;
+  $('previewStop').disabled = !st.stops.some(s => s.id === id);
   renderRows();
   drawMap(false);
   const s = st.stops.find((x) => x.id === id);
@@ -272,7 +274,7 @@ function drawMap(fit) {
     }
     if (pts.length > 1) {
       L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(layer);
-      L.polyline(pts, { color: '#4f46e5', weight: 4, opacity: 0.85, dashArray: '1 9', lineCap: 'round' }).addTo(layer);
+      L.polyline(pts, { color: '#963f00', weight: 4, opacity: 0.85, dashArray: '1 9', lineCap: 'round' }).addTo(layer);
     }
   }
   const bounds = [...st.stops, st.route?.start, st.route?.end].filter(Boolean);
@@ -331,7 +333,8 @@ $('checkLink').onclick = async () => {
     const r = await api('POST', '/api/parse-link', { url: input });
     if (!isCurrent()) return;
     f.lat.value = r.lat; f.lng.value = r.lng;
-    $('linkStatus').innerHTML = `<span class="ok">${icon('circle-check')} ${esc(t('f_found', { c: `${r.lat.toFixed(5)}, ${r.lng.toFixed(5)}` }))}</span> <a target="_blank" href="https://www.google.com/maps?q=${r.lat},${r.lng}">${esc(t('f_view'))} ${icon('external-link')}</a>`;
+    $('linkStatus').innerHTML = `<span class="ok">${icon('circle-check')} ${esc(t('f_found', { c: `${r.lat.toFixed(5)}, ${r.lng.toFixed(5)}` }))}</span> <button type="button" class="small">${esc(t('google_maps'))}</button>`;
+    $('linkStatus').querySelector('button').onclick = () => showGoogleMap(r.lat, r.lng);
   } catch (e) {
     if (!isCurrent()) return;
     $('linkStatus').innerHTML = `<span class="bad">${icon('circle-alert')} ${esc(e.message)}</span>`;
@@ -458,6 +461,10 @@ routeForm.onsubmit = async (event) => {
     toast(o.source === 'osrm' ? t('opt_osrm', { m: Math.round(o.cost / 60) }) : t('opt_straight', { km: o.cost.toFixed(1) }), 4000);
     await loadStops();
   } catch (e) { $('routeError').textContent = e.message; } finally { $('sortRoute').disabled = false; }
+};
+$('previewStop').onclick = () => {
+  const stop = st.stops.find(s => s.id === st.selected);
+  if (stop) showGoogleMap(stop.lat, stop.lng);
 };
 $('openGmaps').onclick = () => {
   const links = st.route?.google_maps_urls || [];
