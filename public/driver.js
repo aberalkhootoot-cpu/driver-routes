@@ -18,20 +18,25 @@ const state = {
   route: null,
   selectedId: null,
   me: null,
+  pendingActions: [],
   photos: {}, // stopId -> File (صورة الإثبات قبل التسليم)
 };
 
 let map, markersLayer, lineLayer, meMarker, didFit = false;
 
 // ================= helpers =================
-async function api(method, url, body) {
-  const opts = { method, headers: { ...langHeaders(), Authorization: `Bearer ${state.token}` } };
+async function api(method, url, body, signal) {
+  const opts = { method, signal, headers: { ...langHeaders(), Authorization: `Bearer ${state.token}` } };
   if (body instanceof FormData) opts.body = body;
   else if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const res = await fetch(url, opts);
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (res.status === 401 && url !== '/api/driver/login') { logout(); throw new Error(data?.error || 'Login'); }
-  if (!res.ok) throw new Error(data?.error || 'Error');
+  if (!res.ok) {
+    const error = new Error(data?.error || 'Error');
+    error.status = res.status;
+    throw error;
+  }
   return data;
 }
 
@@ -140,6 +145,9 @@ async function doLogin() {
 function logout() {
   localStorage.removeItem('drv_token');
   state.token = null;
+  state.pendingActions = [];
+  state.route = null;
+  state.photos = {};
   showLogin();
 }
 
@@ -274,6 +282,7 @@ function renderCard() {
   const wa = phoneIntl(s.phone);
   const rtl = LANG_INFO[LANG].dir === 'rtl';
   const pending = s.status === 'pending';
+  const waiting = state.pendingActions.some(action => action.stopId === s.id);
   const badgeCls = pending ? `t-${type}` : `t-${s.status}`;
   const photo = state.photos[s.id];
 
@@ -293,13 +302,13 @@ function renderCard() {
       <a class="act go" href="${esc(s.nav_url)}" target="${mapsExternalTarget()}" rel="noopener"><span class="circ">${icon('navigation')}</span>${esc(t('navigate'))}</a>
     </div>
     <button type="button" class="map-link" id="previewMap">${icon('map-pin')} ${esc(t('google_maps'))}</button>
-    <div class="complete">
+    ${waiting ? '' : `<div class="complete">
       <button class="cam ${photo ? 'has' : ''}" id="camBtn" data-i18n-title="photo">${photo ? `<img src="${URL.createObjectURL(photo)}" alt="">` : icon('camera')}</button>
       <div class="slider" id="slider">
         <div class="lbl"><span>${esc(t(type === 'pickup' ? 'slide_pickup' : 'slide_delivery'))}</span></div>
         <div class="knob">${icon(rtl ? 'chevrons-left' : 'chevrons-right')}</div>
       </div>
-    </div>`
+    </div>`}`
     : `
     <div class="result ${s.status === 'done' ? 'ok' : 'bad'}">
       ${icon(s.status === 'done' ? 'circle-check' : 'circle-x')}
@@ -307,7 +316,7 @@ function renderCard() {
         ? `${esc(t('done'))}${(s.collected_amount || (s.has_cod && s.collected_amount === 0)) ? ` · ${esc(t('collected', { amount: fmtMoney(s.collected_amount) }))}` : ''}`
         : `${esc(t('failed'))} · ${esc(reasonLabel(s.fail_reason))}`}</span>
     </div>
-    <button class="undo" data-act="undo">${icon('undo-2')} ${esc(t('undo'))}</button>`;
+    ${s.collected_amount > 0 ? '' : `<button class="undo" data-act="undo">${icon('undo-2')} ${esc(t('undo'))}</button>`}`;
 
   card.innerHTML = `
     <div class="c-top c-${type}">
@@ -316,13 +325,14 @@ function renderCard() {
       <div class="stopno">${s.seq || idx + 1}<small>/${stops.length}</small></div>
     </div>
     <div class="cname">${esc(s.customer_name)}</div>
+    ${s.date < state.route.date ? `<div class="caddr">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}
     ${s.address ? `<div class="caddr">${icon('map-pin')} ${esc(s.address)}</div>` : ''}
     ${tiles}
     ${s.notes ? `<div class="note">${icon('notebook-pen')}<span>${esc(s.notes)}</span></div>` : ''}
     ${s.photos.length ? `<div class="photos">${s.photos.map((p) => `<img src="${esc(p)}" data-view="${esc(p)}" alt="">`).join('')}</div>` : ''}
     ${lower}
     <div class="bottom">
-      ${pending ? `<button class="prob" data-act="fail">${icon('triangle-alert')} ${esc(t('problem'))}</button>` : ''}
+      ${pending && !waiting ? `<button class="prob" data-act="fail">${icon('triangle-alert')} ${esc(t('problem'))}</button>` : ''}
       <div class="pager">
         <button data-nav="prev" ${idx === 0 ? 'disabled' : ''} aria-label="prev">${icon(rtl ? 'chevron-right' : 'chevron-left')}</button>
         <div class="dots">${stops.map((x) => `<i class="${x.id === s.id ? 'c' : x.status === 'done' ? 'd' : x.status === 'failed' ? 'f' : ''}"></i>`).join('')}</div>
@@ -408,15 +418,119 @@ function openModal(html) { $('sheet').innerHTML = html; $('modal').classList.rem
 function closeModal() { $('modal').classList.add('hidden'); }
 $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') { closeModal(); closeModal.onClose?.(); } });
 
+function renderOutbox() {
+  const notice = $('outboxNotice');
+  notice.replaceChildren();
+  notice.classList.toggle('hidden', !state.pendingActions.length);
+  if (!state.pendingActions.length) return;
+  const rejected = state.pendingActions.find(action => action.error);
+  if (!rejected) {
+    notice.textContent = t('offline_queued', { n: state.pendingActions.length });
+    return;
+  }
+  notice.textContent = `${t('sync_attention')} · ${rejected.name} · ${rejected.error}`;
+  for (const [label, discard] of [['retry_sync', false], ['discard_sync', true]]) {
+    const button = document.createElement('button');
+    button.textContent = t(label);
+    button.onclick = async () => {
+      try {
+        if (discard) {
+          if (!confirm(t('discard_sync_q'))) return;
+          await driverOutbox.remove(rejected.key);
+        } else {
+          await driverOutbox.update({ ...rejected, error: null });
+        }
+        await readOutbox();
+        await flushOutbox();
+      } catch (e) { toast(e.message); }
+    };
+    notice.append(button);
+  }
+}
+
+async function readOutbox() {
+  const driverId = state.driver?.id;
+  if (!state.token || !driverId) return;
+  const actions = await driverOutbox.list(driverId);
+  if (!state.token || state.driver?.id !== driverId) return;
+  state.pendingActions = actions;
+  renderOutbox();
+  if (state.route) renderCard();
+}
+
+let syncing = false;
+async function flushOutbox() {
+  if (syncing || !state.token || !navigator.onLine) return;
+  syncing = true;
+  const token = state.token;
+  let sent = false;
+  try {
+    const actions = await driverOutbox.list(state.driver.id);
+    for (const action of actions) {
+      if (token !== state.token) break;
+      if (action.error) continue;
+      try {
+        await sendStopAction(action);
+      } catch (e) {
+        if (!e.status || e.status === 401 || e.status === 429 || e.status >= 500) break;
+        await driverOutbox.update({ ...action, error: e.message });
+        continue;
+      }
+      await driverOutbox.remove(action.key);
+      sent = true;
+    }
+    if (token !== state.token) return;
+    await readOutbox();
+    if (sent) {
+      toast(t('sync_done'));
+      await load(null);
+    }
+  } catch (e) { if (sent) toast(e.message); }
+  finally { syncing = false; }
+}
+
+async function sendStopAction(action) {
+  const data = new FormData();
+  data.append('action_id', action.id);
+  if (action.amount !== undefined) data.append('collected_amount', action.amount);
+  if (action.reason) data.append('reason', action.reason);
+  if (action.proof) data.append('proof', action.proof, action.proof.name || 'proof.jpg');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  try {
+    return await api('POST', `/api/driver/stops/${action.stopId}/${action.status}`, data, controller.signal);
+  } finally { clearTimeout(timeout); }
+}
+
+async function queueStopAction(stop, status, details) {
+  if (!state.token || !state.driver) return;
+  const driverId = state.driver.id;
+  const action = {
+    key: `${driverId}/${stop.id}`, id: crypto.randomUUID(), stopId: stop.id, driverId, status,
+    name: stop.customer_name, queuedAt: Date.now(), proof: state.photos[stop.id], ...details,
+  };
+  try {
+    await driverOutbox.add(action);
+  } catch (e) {
+    if (e.name === 'ConstraintError') return;
+    if (navigator.onLine) {
+      await act(() => sendStopAction(action), () => {
+        delete state.photos[stop.id];
+        toast(t('sync_done'));
+      }, null);
+    } else {
+      toast(t('sync_storage_error'), 4500);
+      renderCard();
+    }
+    return;
+  }
+  delete state.photos[stop.id];
+  await readOutbox().catch(() => {});
+  await flushOutbox();
+}
+
 function submitDone(s, amount) {
-  const fd = new FormData();
-  if (amount !== undefined) fd.append('collected_amount', amount);
-  if (state.photos[s.id]) fd.append('proof', state.photos[s.id]);
-  const cheers = t('cheer');
-  act(() => api('POST', `/api/driver/stops/${s.id}/done`, fd), () => {
-    delete state.photos[s.id];
-    celebrate(cheers[Math.floor(Math.random() * cheers.length)]);
-  }, null);
+  return queueStopAction(s, 'done', { amount });
 }
 
 function complete(s, resetSlider) {
@@ -460,11 +574,8 @@ function openFail(s) {
         reason = prompt(t('type_reason'));
         if (!reason) return;
       }
-      const fd = new FormData();
-      fd.append('reason', reason);
-      if (state.photos[s.id]) fd.append('proof', state.photos[s.id]);
       closeModal();
-      act(() => api('POST', `/api/driver/stops/${s.id}/failed`, fd), () => { delete state.photos[s.id]; celebrate(t('noted'), true); }, null);
+      queueStopAction(s, 'failed', { reason });
     };
   });
 }
@@ -515,8 +626,9 @@ async function optimizeFromHere() {
     const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
       resolve, () => reject(new Error(t('gps_wait'))), { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
     ));
-    await api('POST', '/api/driver/route/optimize', { lat: position.coords.latitude, lng: position.coords.longitude });
-    toast(t('reordered'));
+    const result = await api('POST', '/api/driver/route/optimize', { lat: position.coords.latitude, lng: position.coords.longitude });
+    const routing = result.optimization;
+    toast(routing?.source === 'straight' ? t('opt_straight', { km: routing.cost.toFixed(1) }) : t('reordered'), 4500);
     didFit = false;
     await load(null);
   } catch (e) { toast(e.message, 4000); }
@@ -528,9 +640,13 @@ function start() {
   initMap();
   setTimeout(() => map.invalidateSize(), 50);
   load(null).catch((e) => toast(e.message, 4000));
+  readOutbox().then(flushOutbox).catch(() => {});
   clearInterval(start.timer);
   start.timer = setInterval(() => {
-    if (document.visibilityState === 'visible' && $('modal').classList.contains('hidden')) load().catch(() => {});
+    if (state.token && document.visibilityState === 'visible' && $('modal').classList.contains('hidden')) {
+      flushOutbox();
+      load().catch(() => {});
+    }
   }, 60000);
 }
 
@@ -541,12 +657,15 @@ $('pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); 
 $('refresh').onclick = () => {
   const r = $('refresh');
   r.classList.remove('spin'); void r.offsetWidth; r.classList.add('spin');
+  flushOutbox();
   load().then(() => toast(t('updated'))).catch((e) => toast(e.message));
 };
 $('langBtn').onclick = openLangSheet;
 $('hi').onclick = () => { if (confirm(t('logout_q'))) logout(); };
 $('locate').onclick = optimizeFromHere;
 document.addEventListener('langchange', () => localStorage.setItem('lang_chosen', '1'));
+
+window.addEventListener('online', flushOutbox);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 

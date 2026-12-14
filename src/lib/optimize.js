@@ -31,9 +31,14 @@ async function osrmMatrix(points, osrmUrl, fetchImpl = fetch) {
     });
     if (!res.ok) throw new Error(`OSRM ${res.status}`);
     const data = await res.json();
-    if (data.code !== 'Ok' || !Array.isArray(data.durations)) throw new Error('OSRM bad response');
+    const durations = data.durations;
+    if (data.code !== 'Ok' || !Array.isArray(durations) || durations.length !== points.length ||
+        durations.some(row => !Array.isArray(row) || row.length !== points.length ||
+          row.some(value => value !== null && (!Number.isFinite(value) || value < 0)))) {
+      throw new Error('OSRM bad response');
+    }
     // أي خانة null (مفيش طريق) نخليها كبيرة جدًا
-    return data.durations.map((row) => row.map((v) => (v == null ? 1e9 : v)));
+    return durations.map((row) => row.map((v) => (v == null ? 1e9 : v)));
   } finally {
     clearTimeout(timer);
   }

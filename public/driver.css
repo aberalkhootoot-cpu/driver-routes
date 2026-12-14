@@ -244,3 +244,6 @@ html[lang="ur"] .opt { font-size: 15px; line-height: 1.9; }
 /* اسم كل لغة بخطها هي */
 [lang="ar"], [lang="en"] { font-family: "Cairo", system-ui, sans-serif; }
 [lang="ur"] { font-family: "Noto Nastaliq Urdu", "Cairo", system-ui, sans-serif; }
+
+.outbox-notice { position: absolute; z-index: 610; inset-inline: 12px; top: calc(max(10px, env(safe-area-inset-top)) + 72px); padding: 8px 12px; border: 1px solid var(--aber-orange); border-radius: 12px; background: var(--aber-cream); color: var(--ink); font-size: 14px; }
+.outbox-notice button { margin-inline-start: 6px; text-decoration: underline; min-height: 40px; }

@@ -6,6 +6,11 @@
 const LANGS = ['ar', 'en', 'ur'];
 
 const MESSAGES = {
+  'رقم العملية غلط': { en: 'Invalid action identifier', ur: 'غلط کارروائی نمبر' },
+  'الطلب اتحدث بالفعل، حدّث القائمة': { en: 'This stop has changed. Refresh the route and review it.', ur: 'آرڈر بدل گیا ہے۔ فہرست تازہ کریں۔' },
+  'لازم تكمّل الاستلام المرتبط الأول': { en: 'Complete the linked pickup first', ur: 'پہلے متعلقہ پک اپ مکمل کریں' },
+  'اطلب من الإدارة مراجعة الطلب قبل إرجاعه': { en: 'Ask Operations to review this stop before reopening it', ur: 'دوبارہ کھولنے سے پہلے آپریشنز سے رابطہ کریں' },
+  'الطلب مرتبط باستلام أو فيه سجل تحصيل ولا يمكن حذفه': { en: 'This stop cannot be deleted because it has linked stops or cash history', ur: 'منسلک آرڈر یا وصولی کی وجہ سے حذف نہیں ہو سکتا' },
   'حدّد نقطة البداية ونقطة النهاية للمسار': { en: 'Set the route start and destination in Operations first', ur: 'پہلے آپریشنز میں راستے کا آغاز اور منزل مقرر کریں' },
   'driver_id مطلوب': { en: 'driver_id is required', ur: 'driver_id ضروری ہے' },
   'order مطلوب': { en: 'order is required', ur: 'order ضروری ہے' },

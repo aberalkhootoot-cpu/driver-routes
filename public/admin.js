@@ -157,11 +157,11 @@ async function loadStops() {
   const dv = $('driverFilter').value;
   const driverId = currentDriverId();
   if (driverId) {
-    st.route = await api('GET', `/api/routes?driver_id=${driverId}&date=${date}`);
+    st.route = await api('GET', `/api/routes?driver_id=${driverId}&date=${date}&overdue=1`);
     st.stops = st.route.stops;
   } else {
     st.route = null;
-    st.stops = await api('GET', `/api/stops?date=${date}${dv === 'none' ? '&driver_id=none' : ''}`);
+    st.stops = await api('GET', `/api/stops?date=${date}&overdue=1${dv === 'none' ? '&driver_id=none' : ''}`);
   }
   $('optimize').disabled = $('openGmaps').disabled = !driverId;
   renderChips();
@@ -198,15 +198,17 @@ function renderRows() {
   $('rows').innerHTML = st.stops.map((s, i) => `
     <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
       <td><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? (st.route ? '·' : i + 1))}</div></td>
-      <td>${typeBadge(s)}</td>
+      <td>${typeBadge(s)}${s.date < $('date').value ? `<div class="muted">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}</td>
       <td><div class="who"><div class="ava" style="${avaStyle(s.customer_name)}">${esc(String(s.customer_name).trim().charAt(0))}</div><div><b>${esc(s.customer_name)}</b><div class="muted n" dir="ltr" style="text-align:start">${esc(s.phone || '')}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}</div></div></div></td>
-      <td class="cash">${s.cod_amount ? money(s.cod_amount) : '<span class="muted">—</span>'}</td>
+      <td class="cash">${s.cod_amount ? money(s.cod_amount) : '<span class="muted">—</span>'}
+        ${s.collected_amount != null && s.status === 'done' ? `<div class="muted">${esc(t('collected', { amount: fmtMoney(s.collected_amount) }))}</div>` : ''}</td>
       <td class="n">${s.pieces}</td>
       <td><span class="badge b-${s.status}">${esc(t(`st_${s.status}`))}</span>${s.fail_reason ? `<div class="muted">${esc(reasonLabel(s.fail_reason))}</div>` : ''}${s.proof_photo ? ` <a href="${esc(s.proof_photo)}" target="_blank" title="${esc(t('proof'))}">${icon('image')}</a>` : ''}</td>
       <td><select data-assign="${s.id}"><option value="">—</option>${st.drivers.filter((d) => d.active || d.id === s.driver_id).map((d) => `<option value="${d.id}" ${d.id === s.driver_id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>
       <td style="white-space:nowrap">
         <button class="small" data-edit="${s.id}" title="${esc(t('edit'))}">${icon('pencil')}</button>
         ${s.status !== 'pending' ? `<button class="small" data-reset="${s.id}" title="${esc(t('reset'))}">${icon('undo-2')}</button>` : ''}
+        <button class="small" data-history="${s.id}" title="${esc(t('history'))}" aria-label="${esc(t('history'))}">${icon('clock')}</button>
         <button class="small danger" data-delstop="${s.id}" title="${esc(t('delete'))}">${icon('trash-2')}</button>
       </td>
     </tr>`).join('') || `<tr><td colspan="8" class="emptyrow"><div>${icon('package')}</div>${esc(t('empty_day'))}<br>${esc(t('empty_day_sub'))}</td></tr>`;
@@ -223,13 +225,32 @@ function renderRows() {
   }));
   R.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => openStopForm(st.stops.find((s) => s.id === Number(b.dataset.edit)))));
   R.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = async () => {
-    await api('PATCH', `/api/stops/${b.dataset.reset}`, { status: 'pending' });
-    loadStops();
+    const stop = st.stops.find(s => s.id === Number(b.dataset.reset));
+    if (stop?.collected_amount > 0 && !confirm(t('cash_reset_q', { amount: fmtMoney(stop.collected_amount) }))) return;
+    try {
+      await api('PATCH', `/api/stops/${b.dataset.reset}`, { status: 'pending' });
+      await loadStops();
+    } catch (e) { toast(e.message); }
+  }));
+  R.querySelectorAll('[data-history]').forEach((b) => (b.onclick = async () => {
+    try {
+      const history = await api('GET', `/api/stops/${b.dataset.history}/history`);
+      $('historyRows').innerHTML = history.map(item => {
+        const cash = amount => amount == null ? '—' : fmtMoney(amount);
+        const time = new Date(item.recorded_at).toLocaleString(LANG_INFO[LANG].locale);
+        return `<p><b>${esc(t(`st_${item.before_status}`))} → ${esc(t(`st_${item.after_status}`))}</b>
+          <br><bdi>${esc(cash(item.before_cash))} → ${esc(cash(item.after_cash))}</bdi>
+          <br><time class="muted">${esc(time)}</time></p>`;
+      }).join('') || esc(t('history_empty'));
+      $('historyDlg').showModal();
+    } catch (e) { toast(e.message); }
   }));
   R.querySelectorAll('[data-delstop]').forEach((b) => (b.onclick = async () => {
     if (!confirm(t('del_stop_q'))) return;
-    await api('DELETE', `/api/stops/${b.dataset.delstop}`);
-    loadStops();
+    try {
+      await api('DELETE', `/api/stops/${b.dataset.delstop}`);
+      await loadStops();
+    } catch (e) { toast(e.message); }
   }));
 }
 
@@ -392,15 +413,19 @@ $('stopForm').onsubmit = async (e) => {
 
 // ---------------- import ----------------
 function parseRows(text) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const rows = lines.map((l) => (l.includes('\t') ? l.split('\t') : l.split(',')).map((c) => c.trim().replace(/^"|"$/g, '')));
+  const lines = text.split(/\r?\n/).filter(line => line.trim());
+  const rows = lines.map(line => {
+    if (line.includes('\t')) return line.split('\t').map(field => field.trim().replace(/^"|"$/g, ''));
+    const matches = [...(',' + line).matchAll(/,\s*(?:"((?:[^"]|"")*)"\s*|([^,]*))/g)];
+    return matches.map(([, quoted, plain]) => quoted === undefined ? plain.trim() : quoted.replace(/""/g, '"').trim());
+  });
   if (rows.length && /النوع|type|قسم/i.test(rows[0][0])) rows.shift();
   return rows.map(([type, name, phone, link, cod, pieces, notes, ref]) => ({
     type: /استلام|pickup|پک/i.test(type || '') ? 'pickup' : 'delivery',
     customer_name: name,
     phone,
     maps_url: link,
-    cod_amount: Number(String(cod || '0').replace(/[^\d.]/g, '')) || 0,
+    cod_amount: cod || 0,
     pieces: parseInt(pieces, 10) || 1,
     notes,
     external_ref: ref,
@@ -413,13 +438,24 @@ $('importForm').onsubmit = async (e) => {
   e.preventDefault();
   const stops = parseRows($('importText').value).map((s) => ({ ...s, date: $('date').value, driver_id: currentDriverId() }));
   if (!stops.length) return;
+  const button = $('doImport');
+  if (button.disabled) return;
+  button.disabled = true;
   $('importResult').textContent = t('imp_uploading', { n: stops.length });
-  let res;
-  try { res = await api('POST', '/api/stops/bulk', { stops }); } catch (err) { res = err.data || { created: [], errors: [{ index: -1, error: err.message }] }; }
-  $('importResult').innerHTML = `<div class="ok">${icon('circle-check')} ${esc(t('imp_ok', { n: res.created.length }))}</div>` +
-    res.errors.map((x) => `<div class="bad">${icon('circle-alert')} ${esc(t('imp_row', { n: x.index + 1, e: x.error }))}</div>`).join('');
-  if (!res.errors.length) { $('importText').value = ''; setTimeout(() => $('importDlg').close(), 800); }
-  loadStops();
+  try {
+    let res;
+    try { res = await api('POST', '/api/stops/bulk', { stops }); }
+    catch (err) {
+      if (!Array.isArray(err.data?.errors)) throw err;
+      res = err.data;
+    }
+    $('importResult').innerHTML = `<div class="ok">${icon('circle-check')} ${esc(t('imp_ok', { n: res.created.length }))}</div>` +
+      (res.skipped?.length ? `<div class="muted">${esc(t('imp_skipped', { n: res.skipped.length }))}</div>` : '') +
+      res.errors.map(x => `<div class="bad">${icon('circle-alert')} ${esc(t('imp_row', { n: x.index + 1, e: x.error }))}</div>`).join('');
+    if (!res.errors.length) $('importText').value = '';
+    await loadStops();
+  } catch (e) { $('importResult').textContent = e.message; }
+  finally { button.disabled = false; }
 };
 
 // ---------------- route actions ----------------
@@ -455,7 +491,7 @@ routeForm.onsubmit = async (event) => {
   try {
     const start = await parse(startText, 'route_start');
     const end = endText === startText ? start : await parse(endText, 'route_end');
-    const r = await api('POST', '/api/routes/optimize', { driver_id: driverId, date, start, end });
+    const r = await api('POST', '/api/routes/optimize', { driver_id: driverId, date, start, end, include_overdue: true });
     $('routeDlg').close();
     const o = r.optimization;
     toast(o.source === 'osrm' ? t('opt_osrm', { m: Math.round(o.cost / 60) }) : t('opt_straight', { km: o.cost.toFixed(1) }), 4000);

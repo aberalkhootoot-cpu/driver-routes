@@ -5,6 +5,7 @@
  */
 const { Hono } = require('hono');
 const { mapInput, resolveMapsLink } = require('./lib/maps-link');
+const { parseMoney } = require('./lib/money');
 const { optimizeRoute } = require('./lib/optimize');
 const { LANGS, translate, requestLang } = require('./messages');
 
@@ -19,9 +20,9 @@ class HttpError extends Error {
 
 const digits = (s) => String(s ?? '').replace(/\D/g, '');
 
-function todayIn(tz) {
+function todayIn(tz, now = new Date()) {
   // YYYY-MM-DD بتوقيت المنطقة
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
 function randomHex(bytes) {
@@ -62,7 +63,8 @@ async function readInput(c) {
 
 function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   const app = new Hono();
-  const today = () => todayIn(config.timezone || 'Asia/Dubai');
+  const timezone = config.timezone || 'Asia/Dubai';
+  const today = () => todayIn(timezone);
 
   // ---------------- helpers ----------------
   const driverById = (id) => db.get('SELECT * FROM drivers WHERE id = ?', id);
@@ -156,7 +158,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     }
     if (input.maps_url !== undefined) f.maps_url = input.maps_url === null ? null : mapInput(input.maps_url);
     if (input.cod_amount !== undefined) {
-      const v = Number(input.cod_amount || 0);
+      const v = input.cod_amount == null || input.cod_amount === '' ? 0 : parseMoney(input.cod_amount);
       if (!Number.isFinite(v) || v < 0) throw new HttpError(400, 'مبلغ التحصيل غلط');
       f.cod_amount = v;
     } else if (!partial) f.cod_amount = 0;
@@ -193,13 +195,26 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return f;
   }
 
-  async function insertStop(f) {
+  async function insertStop(f, skipDuplicate = false) {
     const cols = Object.keys(f);
-    const r = await db.run(
-      `INSERT INTO stops (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
-      ...cols.map((k) => f[k]),
-    );
-    return stopById(r.lastId);
+    const args = cols.map((k) => f[k]);
+    const values = args.map(() => '?').join(',');
+    const prefix = `INSERT INTO stops (${cols.join(',')})`;
+    if (!skipDuplicate) {
+      const r = await db.run(`${prefix} VALUES (${values})`, ...args);
+      return stopById(r.lastId);
+    }
+    // Scope explicit references by date and stop type. Compare the actual order fields when no reference was provided.
+    const identity = f.external_ref
+      ? { external_ref: f.external_ref }
+      : { customer_name: f.customer_name, phone: f.phone || '', maps_url: f.maps_url || '', lat: f.lat,
+        lng: f.lng, cod_amount: f.cod_amount, pieces: f.pieces, notes: f.notes || '' };
+    const fields = Object.entries(identity);
+    const predicate = fields.map(([k, v]) => typeof v === 'string' ? `COALESCE(${k}, '') = ?` : `${k} = ?`).join(' AND ');
+    const r = await db.run(`${prefix} SELECT ${values}
+      WHERE NOT EXISTS (SELECT 1 FROM stops WHERE date = ? AND type = ? AND ${predicate})`,
+    ...args, f.date, f.type, ...fields.map(([, v]) => v));
+    return r.changes ? stopById(r.lastId) : null;
   }
 
   async function updateStop(id, f) {
@@ -213,9 +228,15 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return stopById(id);
   }
 
-  async function routeStops(driverId, date) {
-    const rows = await db.all('SELECT * FROM stops WHERE driver_id = ? AND date = ? ORDER BY seq IS NULL, seq, id', driverId, date);
-    return rows.map(serializeStop);
+  async function routeStops(driverId, date, includeOverdue = false) {
+    const since = includeOverdue ? new Date(Date.parse(date + 'T00:00:00Z') - 86400000).toISOString() : null;
+    const rows = includeOverdue
+      ? await db.all(`SELECT * FROM stops WHERE driver_id = ? AND
+          (date = ? OR (date < ? AND (status = 'pending' OR completed_at >= ?)))
+          ORDER BY seq IS NULL, seq, id`, driverId, date, date, since)
+      : await db.all('SELECT * FROM stops WHERE driver_id = ? AND date = ? ORDER BY seq IS NULL, seq, id', driverId, date);
+    return rows.filter(s => s.date === date || s.status === 'pending' ||
+      (s.completed_at && todayIn(timezone, new Date(s.completed_at)) === date)).map(serializeStop);
   }
 
   function summary(stops) {
@@ -255,8 +276,8 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
       : { start: config.depot || null, end: null };
   }
 
-  async function routePayload(driverId, date) {
-    const stops = await routeStops(driverId, date);
+  async function routePayload(driverId, date, includeOverdue = false) {
+    const stops = await routeStops(driverId, date, includeOverdue);
     const d = await driverById(driverId);
     const { start, end } = await routePoints(driverId, date);
     const links = googleRouteUrls(stops, start, end);
@@ -276,11 +297,11 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return { lat: Number(value.lat), lng: Number(value.lng) };
   }
 
-  async function optimizeFor(driverId, date, from, to) {
+  async function optimizeFor(driverId, date, from, to, includeOverdue = false) {
     const saved = await routePoints(driverId, date);
     const start = routePoint(from === undefined ? saved.start : from);
     const end = routePoint(to === undefined ? saved.end : to);
-    const all = await db.all('SELECT * FROM stops WHERE driver_id = ? AND date = ?', driverId, date);
+    const all = await routeStops(driverId, date, includeOverdue);
     const finished = all
       .filter((s) => s.status !== 'pending')
       .sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
@@ -290,13 +311,17 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     });
     let n = 1;
     const updates = [];
-    for (const s of finished) updates.push(['UPDATE stops SET seq = ? WHERE id = ?', [n++, s.id]]);
-    for (const id of result.order) updates.push(['UPDATE stops SET seq = ? WHERE id = ?', [n++, id]]);
+    for (const s of finished) updates.push(['UPDATE stops SET seq = ? WHERE id = ? AND driver_id = ? AND date = ?', [n++, s.id, driverId, s.date]]);
+    const byId = new Map(pending.map(s => [s.id, s]));
+    for (const id of result.order) {
+      updates.push(["UPDATE stops SET seq = ? WHERE id = ? AND driver_id = ? AND date = ? AND status = 'pending'",
+        [n++, id, driverId, byId.get(id).date]]);
+    }
     updates.push([`INSERT INTO route_points (driver_id,date,start_lat,start_lng,end_lat,end_lng) VALUES (?,?,?,?,?,?)
       ON CONFLICT(driver_id,date) DO UPDATE SET start_lat=excluded.start_lat, start_lng=excluded.start_lng,
       end_lat=excluded.end_lat, end_lng=excluded.end_lng`, [driverId, date, start.lat, start.lng, end.lat, end.lng]]);
     await db.batch(updates);
-    return { ...(await routePayload(driverId, date)), optimization: { source: result.source, cost: result.cost, unit: result.unit } };
+    return { ...(await routePayload(driverId, date, includeOverdue)), optimization: { source: result.source, cost: result.cost, unit: result.unit } };
   }
 
   const bearer = (c) => (c.req.header('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -324,7 +349,10 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   }
 
   // ---------------- public ----------------
-  app.get('/api/health', (c) => c.json({ ok: true }));
+  app.get('/api/health', async (c) => {
+    await db.get('SELECT 1 FROM stop_history LIMIT 1');
+    return c.json({ ok: true });
+  });
 
   app.get('/uploads/:name', async (c) => {
     const name = c.req.param('name');
@@ -351,57 +379,63 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
 
   drv.get('/route', async (c) => {
     const d = c.get('driver');
-    return c.json({ ...(await routePayload(d.id, c.req.query('date') || today())), country_code: config.countryCode, currency: config.currency });
+    const date = c.req.query('date');
+    return c.json({ ...(await routePayload(d.id, date || today(), !date)), country_code: config.countryCode, currency: config.currency });
   });
 
   drv.post('/route/optimize', async (c) => {
     const { body } = await readInput(c);
-    return c.json(await optimizeFor(c.get('driver').id, body.date || today(), routePoint(body)));
+    return c.json(await optimizeFor(c.get('driver').id, body.date || today(), routePoint(body), undefined, !body.date));
   });
 
-  drv.post('/stops/:id/done', async (c) => {
-    const s = await driverStop(c);
+  async function finishStop(c, status) {
+    const stop = await driverStop(c);
     const { body, files: up } = await readInput(c);
-    const amount = body.collected_amount;
-    const missing = amount == null || (typeof amount === 'string' && amount.trim() === '');
-    if (missing && s.cod_amount > 0) throw new HttpError(400, 'اكتب المبلغ اللي استلمته');
-    if (!missing && typeof amount !== 'string' && typeof amount !== 'number') throw new HttpError(400, 'المبلغ غلط');
-    const collected = missing ? 0 : Number(amount);
-    if (!Number.isFinite(collected) || collected < 0) throw new HttpError(400, 'المبلغ غلط');
+    const actionId = body.action_id || crypto.randomUUID();
+    if (typeof actionId !== 'string' || !/^[a-f0-9-]{36}$/i.test(actionId)) throw new HttpError(400, 'رقم العملية غلط');
+    const receipt = () => db.get('SELECT * FROM driver_stop_actions WHERE id = ? AND stop_id = ? AND driver_id = ?',
+      actionId, stop.id, stop.driver_id);
+    if (await receipt()) return c.json(serializeStop(await stopById(stop.id)));
+    if (stop.status !== 'pending') throw new HttpError(409, 'الطلب اتحدث بالفعل، حدّث القائمة');
+    const reason = status === 'failed' ? String(body.reason ?? '').trim() : null;
+    if (status === 'failed' && !reason) throw new HttpError(400, 'اختار السبب');
+    let cash = 0;
+    if (status === 'done') {
+      const amount = body.collected_amount;
+      const missing = amount == null || (typeof amount === 'string' && amount.trim() === '');
+      if (missing && stop.cod_amount > 0) throw new HttpError(400, 'اكتب المبلغ اللي استلمته');
+      cash = missing ? 0 : parseMoney(amount);
+      if (!Number.isFinite(cash)) throw new HttpError(400, 'المبلغ غلط');
+      if (stop.depends_on && (await stopById(stop.depends_on))?.status !== 'done') {
+        throw new HttpError(409, 'لازم تكمّل الاستلام المرتبط الأول');
+      }
+    }
     const [proof] = await saveFiles(up.proof, 1);
-    const updated = await updateStop(s.id, {
-      status: 'done',
-      fail_reason: null,
-      collected_amount: collected,
-      proof_photo: proof || s.proof_photo,
-      completed_at: new Date().toISOString(),
-    });
-    notify(c, 'stop.status_changed', serializeStop(updated));
-    return c.json(serializeStop(updated));
-  });
+    const result = await db.run(`INSERT OR IGNORE INTO driver_stop_actions (id, stop_id, driver_id, status, reason, cash, proof)
+      SELECT ?, s.id, s.driver_id, ?, ?, ?, ? FROM stops s
+      WHERE s.id = ? AND s.driver_id = ? AND s.status = 'pending'
+        AND (s.cod_amount = 0 OR ? = 'failed' OR ? = 1)
+        AND (? = 'failed' OR s.depends_on IS NULL OR EXISTS (SELECT 1 FROM stops p WHERE p.id = s.depends_on AND p.status = 'done'))`,
+    actionId, status, reason, cash, proof ?? null, stop.id, stop.driver_id, status,
+    Number(body.collected_amount != null && String(body.collected_amount).trim() !== ''), status);
+    if (!result.changes && !(await receipt())) throw new HttpError(409, 'الطلب اتحدث بالفعل، حدّث القائمة');
+    const updated = serializeStop(await stopById(stop.id));
+    if (result.changes) notify(c, 'stop.status_changed', updated);
+    return c.json(updated);
+  }
 
-  drv.post('/stops/:id/failed', async (c) => {
-    const s = await driverStop(c);
-    const { body, files: up } = await readInput(c);
-    const reason = String(body.reason ?? '').trim();
-    if (!reason) throw new HttpError(400, 'اختار السبب');
-    const [proof] = await saveFiles(up.proof, 1);
-    const updated = await updateStop(s.id, {
-      status: 'failed',
-      fail_reason: reason,
-      collected_amount: 0,
-      proof_photo: proof || s.proof_photo,
-      completed_at: new Date().toISOString(),
-    });
-    notify(c, 'stop.status_changed', serializeStop(updated));
-    return c.json(serializeStop(updated));
-  });
+  drv.post('/stops/:id/done', (c) => finishStop(c, 'done'));
+  drv.post('/stops/:id/failed', (c) => finishStop(c, 'failed'));
 
   drv.post('/stops/:id/undo', async (c) => {
     const s = await driverStop(c);
-    const updated = await updateStop(s.id, { status: 'pending', fail_reason: null, collected_amount: null, completed_at: null });
-    notify(c, 'stop.status_changed', serializeStop(updated));
-    return c.json(serializeStop(updated));
+    const changed = await db.run(`UPDATE stops SET status = 'pending', fail_reason = NULL, collected_amount = NULL,
+      completed_at = NULL, updated_at = datetime('now') WHERE id = ? AND driver_id = ? AND COALESCE(collected_amount, 0) = 0
+      AND NOT EXISTS (SELECT 1 FROM stops linked WHERE linked.depends_on = ? AND linked.status = 'done')`, s.id, s.driver_id, s.id);
+    if (!changed.changes) throw new HttpError(409, 'اطلب من الإدارة مراجعة الطلب قبل إرجاعه');
+    const updated = serializeStop(await stopById(s.id));
+    notify(c, 'stop.status_changed', updated);
+    return c.json(updated);
   });
 
   drv.post('/logout', async (c) => {
@@ -474,14 +508,22 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     const q = c.req.query();
     const where = [];
     const args = [];
-    if (q.date) { where.push('date = ?'); args.push(q.date); }
+    if (q.date) {
+      if (q.overdue === '1' && q.date === today()) {
+        const since = new Date(Date.parse(q.date + 'T00:00:00Z') - 86400000).toISOString();
+        where.push("(date = ? OR (date < ? AND (status = 'pending' OR completed_at >= ?)))");
+        args.push(q.date, q.date, since);
+      } else { where.push('date = ?'); args.push(q.date); }
+    }
     if (q.driver_id === 'none') where.push('driver_id IS NULL');
     else if (q.driver_id) { where.push('driver_id = ?'); args.push(Number(q.driver_id)); }
     if (q.status) { where.push('status = ?'); args.push(q.status); }
     if (q.type) { where.push('type = ?'); args.push(q.type); }
     if (q.external_ref) { where.push('external_ref = ?'); args.push(q.external_ref); }
     const sql = `SELECT * FROM stops ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY date DESC, driver_id, seq IS NULL, seq, id LIMIT 1000`;
-    return c.json((await db.all(sql, ...args)).map(serializeStop));
+    const stops = await db.all(sql, ...args);
+    return c.json(stops.filter(s => !q.date || s.date === q.date || s.status === 'pending' ||
+      (s.completed_at && todayIn(timezone, new Date(s.completed_at)) === q.date)).map(serializeStop));
   });
 
   admin.get('/stops/:id', async (c) => {
@@ -506,16 +548,23 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     if (!list) throw new HttpError(400, 'ابعت { "stops": [...] }');
     if (list.length > 500) throw new HttpError(400, 'أقصى عدد 500 طلب في المرة');
     const created = [];
+    const skipped = [];
     const errors = [];
     for (let i = 0; i < list.length; i++) {
       try {
-        created.push(serializeStop(await insertStop(await buildStopFields(list[i] || {}))));
+        const stop = await insertStop(await buildStopFields(list[i] || {}), true);
+        if (stop) created.push(serializeStop(stop));
+        else skipped.push({ index: i, external_ref: list[i]?.external_ref ?? null });
       } catch (e) {
         errors.push({ index: i, external_ref: list[i]?.external_ref ?? null, error: e.message });
       }
     }
-    return c.json({ created, errors }, errors.length && !created.length ? 400 : 201);
+    return c.json({ created, skipped, errors }, errors.length && !created.length && !skipped.length ? 400 : 201);
   });
+
+  admin.get('/stops/:id/history', async (c) => c.json(await db.all(
+    'SELECT * FROM stop_history WHERE stop_id = ? ORDER BY id DESC', Number(c.req.param('id'))
+  )));
 
   admin.patch('/stops/:id', async (c) => {
     const id = Number(c.req.param('id'));
@@ -525,6 +574,15 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     const f = await buildStopFields(body, { partial: true });
     if (body.status !== undefined) {
       if (!STATUSES.includes(body.status)) throw new HttpError(400, 'الحالة غلط');
+      if (body.status === 'done') {
+        const dependency = f.depends_on === undefined ? before.depends_on : f.depends_on;
+        if (dependency && (await stopById(dependency))?.status !== 'done') {
+          throw new HttpError(409, 'لازم تكمّل الاستلام المرتبط الأول');
+        }
+      }
+      if (body.status === 'pending' && await db.get("SELECT id FROM stops WHERE depends_on = ? AND status = 'done' LIMIT 1", id)) {
+        throw new HttpError(409, 'اطلب من الإدارة مراجعة الطلب قبل إرجاعه');
+      }
       f.status = body.status;
       if (f.status === 'pending') Object.assign(f, { completed_at: null, fail_reason: null, collected_amount: null });
     }
@@ -544,7 +602,11 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   });
 
   admin.delete('/stops/:id', async (c) => {
-    await db.run('DELETE FROM stops WHERE id = ?', Number(c.req.param('id')));
+    const id = Number(c.req.param('id'));
+    const deleted = await db.run(`DELETE FROM stops WHERE id = ? AND COALESCE(collected_amount, 0) = 0
+      AND NOT EXISTS (SELECT 1 FROM stop_history WHERE stop_id = ? AND (before_cash > 0 OR after_cash > 0))
+      AND NOT EXISTS (SELECT 1 FROM stops WHERE depends_on = ?)`, id, id, id);
+    if (!deleted.changes && await stopById(id)) throw new HttpError(409, 'الطلب مرتبط باستلام أو فيه سجل تحصيل ولا يمكن حذفه');
     return c.body(null, 204);
   });
 
@@ -552,14 +614,16 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   admin.get('/routes', async (c) => {
     const driverId = Number(c.req.query('driver_id'));
     if (!(await driverById(driverId))) throw new HttpError(400, 'driver_id مطلوب');
-    return c.json(await routePayload(driverId, c.req.query('date') || today()));
+    const date = c.req.query('date') || today();
+    return c.json(await routePayload(driverId, date, c.req.query('overdue') === '1' && date === today()));
   });
 
   admin.post('/routes/optimize', async (c) => {
     const { body } = await readInput(c);
     const driverId = Number(body.driver_id);
     if (!(await driverById(driverId))) throw new HttpError(400, 'driver_id مطلوب');
-    return c.json(await optimizeFor(driverId, body.date || today(), body.start, body.end));
+    const date = body.date || today();
+    return c.json(await optimizeFor(driverId, date, body.start, body.end, body.include_overdue === true && date === today()));
   });
 
   admin.put('/routes/order', async (c) => {

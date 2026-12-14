@@ -209,3 +209,57 @@ test('uploads: only images, bad names rejected, JSON errors', async () => {
   assert.equal(bad.status, 400);
   assert.equal((await fetch(`${base}/api/nothing`, { headers: { 'X-API-Key': KEY } })).status, 404);
 });
+
+test('retries a partial import without duplicating stops and preserves Arabic amounts', async () => {
+  const reference = `IMPORT-${RUN}`;
+  const stops = [
+    { customer_name: 'Arabic cash', external_ref: reference, lat: 25.2, lng: 55.3, cod_amount: '٣٢٠' },
+    { customer_name: 'Persian cash', lat: 25.3, lng: 55.3, cod_amount: '۱٬۲۵۰٫۵۰ د.إ' },
+    { customer_name: 'Bad amount', lat: 25.4, lng: 55.3, cod_amount: '3x20' },
+  ];
+  const [first, retry] = await Promise.all([1, 2].map(() => call('POST', '/api/stops/bulk', { stops })));
+  const created = [...first.body.created, ...retry.body.created];
+  assert.deepEqual(created.map(s => s.cod_amount).sort((a, b) => a - b), [320, 1250.50]);
+  assert.equal(first.body.skipped.length + retry.body.skipped.length, 2);
+  assert.equal(first.body.errors[0].index, 2);
+  assert.equal(retry.body.errors[0].index, 2);
+});
+
+test('shows overdue stops and protects linked handoff, cash history and resubmitted confirmations', async () => {
+  const phone = `052${RUN}`;
+  const driver = await call('POST', '/api/drivers', { name: 'Workflow test', phone, pin: '1234' });
+  const { body: { token } } = await call('POST', '/api/driver/login', { phone, pin: '1234' }, '');
+  const { body: { today } } = await call('GET', '/api/me');
+  const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+  const fields = { driver_id: driver.body.id, date: yesterday, lat: 25.1, lng: 55.1 };
+  const { body: pickup } = await call('POST', '/api/stops', { ...fields, type: 'pickup', customer_name: 'Pickup' });
+  const { body: delivery } = await call('POST', '/api/stops', {
+    ...fields, customer_name: 'Delivery', depends_on: pickup.id, cod_amount: 320,
+  });
+  const initial = await call('GET', '/api/driver/route', null, token);
+  assert.ok(initial.body.stops.some(s => s.id === delivery.id && s.date === yesterday));
+  const when = { driver_id: driver.body.id, date: today, include_overdue: true, start: { lat: 25, lng: 55 }, end: { lat: 25.2, lng: 55.2 } };
+  const optimized = await call('POST', '/api/routes/optimize', when);
+  assert.equal(optimized.status, 200);
+  assert.deepEqual(optimized.body.stops.map(s => s.id), [pickup.id, delivery.id]);
+
+  const finish = (id, body) => call('POST', `/api/driver/stops/${id}/done`, body, token);
+  const receipt = { collected_amount: '٣٢٠', action_id: crypto.randomUUID() };
+  assert.equal((await finish(delivery.id, receipt)).status, 409);
+  assert.equal((await finish(pickup.id, {})).status, 200);
+  const saved = await finish(delivery.id, receipt);
+  assert.equal(saved.body.collected_amount, 320);
+  assert.equal((await finish(delivery.id, receipt)).status, 200);
+  assert.equal((await call('POST', `/api/driver/stops/${delivery.id}/undo`, {}, token)).status, 409);
+  assert.equal((await call('POST', `/api/driver/stops/${pickup.id}/undo`, {}, token)).status, 409);
+  assert.equal((await call('GET', '/api/driver/route', null, token)).body.summary.cod_collected, 320);
+
+  const reset = await call('PATCH', `/api/stops/${delivery.id}`, { status: 'pending' });
+  assert.equal(reset.body.status, 'pending');
+  const replay = await finish(delivery.id, receipt);
+  assert.equal(replay.body.status, 'pending');
+  const history = await call('GET', `/api/stops/${delivery.id}/history`);
+  assert.deepEqual(history.body.map(x => [x.before_status, x.after_status, x.before_cash, x.after_cash]),
+    [['done', 'pending', 320, null], ['pending', 'done', null, 320]]);
+  assert.equal((await call('DELETE', `/api/stops/${delivery.id}`)).status, 409);
+});

@@ -9,6 +9,18 @@ const LANG_INFO = {
 
 const I18N = {
   en: {
+    imp_skipped: 'Skipped {n} existing stops',
+    overdue: 'Overdue',
+    history: 'Status and cash history',
+    history_empty: 'No recorded changes',
+    cash_reset_q: 'Recorded cash is {amount}. Reopen the stop and keep the previous amount in its history?',
+    offline_queued: 'Saved on this device. {n} waiting to sync.',
+    sync_attention: 'Review unsent update',
+    retry_sync: 'Retry',
+    discard_sync: 'Discard',
+    discard_sync_q: 'Discard this unsent update?',
+    sync_done: 'Driver updates synced',
+    sync_storage_error: 'Could not save on this device. Try again when connected.',
     // ---- driver ----
     app_name: 'My Orders', app_tag: 'All your stops in one place',
     phone: 'Mobile number', pin: 'PIN code', start: 'Start',
@@ -65,6 +77,18 @@ const I18N = {
   },
 
   ar: {
+    imp_skipped: 'تم تخطي {n} طلب موجود',
+    overdue: 'متأخر',
+    history: 'سجل الحالة والتحصيل',
+    history_empty: 'مفيش تغييرات مسجّلة',
+    cash_reset_q: 'التحصيل المسجّل {amount}. ترجع الطلب للمعلّق مع حفظ المبلغ السابق في السجل؟',
+    offline_queued: 'اتحفظ على الموبايل. {n} في انتظار الإرسال.',
+    sync_attention: 'راجع التحديث اللي ما اتبعتش',
+    retry_sync: 'إعادة المحاولة',
+    discard_sync: 'حذف التحديث',
+    discard_sync_q: 'تحذف التحديث اللي ما اتبعتش؟',
+    sync_done: 'تم إرسال تحديثات السواق',
+    sync_storage_error: 'تعذّر الحفظ على الموبايل. جرّب تاني لما النت يرجع.',
     app_name: 'طلباتي', app_tag: 'كل طلباتك في مكان واحد',
     phone: 'رقم الموبايل', pin: 'الكود السري', start: 'ابدأ',
     hello_m: 'صباح الخير يا {name}', hello_e: 'مساء الخير يا {name}',
@@ -119,6 +143,18 @@ const I18N = {
   },
 
   ur: {
+    imp_skipped: 'پہلے سے موجود {n} آرڈر چھوڑ دیے',
+    overdue: 'تاخیر شدہ',
+    history: 'حالت اور وصولی کی تاریخ',
+    history_empty: 'کوئی تبدیلی درج نہیں',
+    cash_reset_q: 'درج رقم {amount} ہے۔ پچھلی رقم محفوظ رکھ کر آرڈر دوبارہ کھولیں؟',
+    offline_queued: 'اس فون پر محفوظ ہے۔ {n} بھیجنے باقی ہیں۔',
+    sync_attention: 'غیر ارسال شدہ تبدیلی دیکھیں',
+    retry_sync: 'دوبارہ کوشش',
+    discard_sync: 'حذف',
+    discard_sync_q: 'یہ غیر ارسال شدہ تبدیلی حذف کریں؟',
+    sync_done: 'ڈرائیور کی تبدیلیاں بھیج دی گئیں',
+    sync_storage_error: 'فون پر محفوظ نہیں ہوا۔ انٹرنیٹ آنے پر دوبارہ کوشش کریں۔',
     app_name: 'میرے آرڈر', app_tag: 'آپ کے سارے آرڈر ایک جگہ',
     phone: 'موبائل نمبر', pin: 'پن کوڈ', start: 'شروع کریں',
     hello_m: 'صبح بخیر، {name}', hello_e: 'شام بخیر، {name}',
