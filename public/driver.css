@@ -212,8 +212,14 @@ html[lang="ur"] .opt { font-size: 15px; line-height: 1.9; }
 .camrow img { height: 48px; border-radius: 10px; }
 .camrow.has { border: 2px solid var(--green); color: var(--green); }
 .cash-due { margin: 0 0 8px; font-size: 18px; font-weight: 900; }
-.cash-mismatch { margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; background: var(--red-bg); color: #991b1b; font-size: 16px; font-weight: 800; }
-.cash-mismatch:empty { display: none; }
+.amount[aria-invalid="true"] { border-color: #b91c1c; background: #fff7f7; color: #7f1d1d; }
+.cash-mismatch { margin: 12px 0 0; border: 2px solid #b91c1c; border-radius: 16px; background: #fff5f5; color: #7f1d1d; overflow: hidden; }
+.cash-mismatch-title { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #991b1b; color: #fff; font-size: 19px; }
+.cash-mismatch-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 10px 14px 4px; }
+.cash-mismatch-values dt { font-size: 13px; font-weight: 700; }
+.cash-mismatch-values dd { margin: 0; font-size: 18px; font-weight: 900; overflow-wrap: anywhere; }
+.cash-mismatch-gap { margin: 0; padding: 0 14px 8px; font-size: 16px; font-weight: 900; }
+.cash-mismatch-office { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; border-top: 1px solid #fecaca; font-size: 17px; }
 .btn-ok:disabled { background: var(--line); color: var(--muted); box-shadow: none; cursor: default; }
 .btn-ok { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 16px; border-radius: 20px; font-size: 22px; font-weight: 900; color: #fff; background: linear-gradient(135deg, var(--green), var(--green2)); box-shadow: 0 10px 22px rgba(22,163,74,.35); }
 .btn-cancel { width: 100%; margin-top: 10px; padding: 12px; border-radius: 16px; background: #f1f5f9; font-size: 17px; font-weight: 700; }

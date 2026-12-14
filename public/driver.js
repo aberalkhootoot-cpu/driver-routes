@@ -540,17 +540,32 @@ function complete(s, resetSlider) {
     <h2>${icon('banknote')} ${esc(t('how_much'))}</h2>
     <p id="cashDue" class="cash-due">${esc(t('cash_due', { amount: fmtMoney(s.cod_amount) }))}</p>
     <input class="amount" type="number" id="amount" inputmode="decimal" required min="0" step="any" aria-label="${esc(t('how_much'))}" aria-describedby="cashDue cashMismatch">
-    <p id="cashMismatch" class="cash-mismatch" aria-live="polite"></p>
+    <section id="cashMismatch" class="cash-mismatch" role="alert" aria-atomic="true" hidden>
+      <div class="cash-mismatch-title">${icon('circle-alert')} <strong>${esc(t(s.type === 'pickup' ? 'cash_pickup_blocked' : 'cash_delivery_blocked'))}</strong></div>
+      <dl class="cash-mismatch-values">
+        <div><dt>${esc(t('cash_expected_label'))}</dt><dd>${m(s.cod_amount)}</dd></div>
+        <div><dt>${esc(t('cash_entered_label'))}</dt><dd id="cashEntered"></dd></div>
+      </dl>
+      <p class="cash-mismatch-gap" id="cashGap"></p>
+      <p class="cash-mismatch-office">${icon('phone')} <strong>${esc(t('cash_contact_office'))}</strong></p>
+    </section>
     <button class="btn-ok" id="ok" disabled>${icon('check')} ${esc(t('confirm'))}</button>
     <button class="btn-cancel" id="cancel">${esc(t('back'))}</button>`);
   $('cancel').onclick = () => { closeModal(); resetSlider?.(); };
   const amount = $('amount');
   const confirmAmount = $('ok');
   const warning = $('cashMismatch');
+  const due = $('cashDue');
   function checkAmount() {
     const valid = amount.validity.valid;
     const difference = valid ? cashGapText(s.cod_amount, amount.valueAsNumber) : '';
-    warning.textContent = difference ? `${difference}. ${t('cash_call_first')}` : '';
+    if (difference) {
+      $('cashEntered').textContent = fmtMoney(amount.valueAsNumber);
+      $('cashGap').textContent = difference;
+    }
+    warning.hidden = !difference;
+    due.hidden = !!difference;
+    amount.setAttribute('aria-describedby', difference ? 'cashMismatch' : 'cashDue');
     amount.setAttribute('aria-invalid', String(!!difference));
     confirmAmount.disabled = !valid || !!difference;
     return !confirmAmount.disabled;

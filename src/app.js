@@ -407,7 +407,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
       cash = missing ? 0 : parseMoney(amount);
       if (!Number.isFinite(cash)) throw new HttpError(400, 'المبلغ غلط');
       if (Math.round(cash * 100) !== Math.round(stop.cod_amount * 100)) {
-        throw new HttpError(409, 'مبلغ التحصيل مختلف عن المطلوب. اتصل بيا قبل ما تسلّم الطلب');
+        throw new HttpError(409, 'لا يمكن تأكيد الطلب. مبلغ التحصيل لا يطابق المطلوب. يرجى الاتصال بالمكتب.');
       }
       if (stop.depends_on && (await stopById(stop.depends_on))?.status !== 'done') {
         throw new HttpError(409, 'لازم تكمّل الاستلام المرتبط الأول');
@@ -579,7 +579,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
       if (body.status === 'done') {
         const expected = f.cod_amount ?? before.cod_amount;
         if (Math.round((before.collected_amount ?? 0) * 100) !== Math.round(expected * 100)) {
-          throw new HttpError(409, 'مبلغ التحصيل مختلف عن المطلوب. اتصل بيا قبل ما تسلّم الطلب');
+          throw new HttpError(409, 'لا يمكن تأكيد الطلب. مبلغ التحصيل لا يطابق المطلوب. يرجى الاتصال بالمكتب.');
         }
         const dependency = f.depends_on === undefined ? before.depends_on : f.depends_on;
         if (dependency && (await stopById(dependency))?.status !== 'done') {

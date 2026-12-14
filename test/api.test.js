@@ -153,7 +153,7 @@ test('cash completion requires the exact amount due and leaves mismatches pendin
       method: 'POST', headers: { Authorization: `Bearer ${login.body.token}` }, body: fd,
     });
     assert.equal(rejected.status, 409);
-    assert.match((await rejected.json()).error, /اتصل بيا/);
+    assert.match((await rejected.json()).error, /الاتصال بالمكتب/);
   }
   const pending = await call('GET', `/api/stops/${id}`);
   assert.equal(pending.body.status, 'pending');

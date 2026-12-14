@@ -1,5 +1,5 @@
 // Service worker بسيط: يخلّي التطبيق يتثبّت على الشاشة الرئيسية، ويفتح الصفحة حتى لو النت ضعيف.
-const CACHE = 'driver-v14';
+const CACHE = 'driver-v15';
 const SHELL = ['/', '/driver.js', '/driver-outbox.js', '/driver.css', '/brand.css', '/maps-preview.js', '/i18n.js', '/icons.js', '/vendor/cairo/400.css', '/vendor/cairo/700.css', '/vendor/cairo/900.css', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css', '/icon.svg'];
 
 self.addEventListener('install', (e) => {

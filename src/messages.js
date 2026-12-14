@@ -6,9 +6,9 @@
 const LANGS = ['ar', 'en', 'ur'];
 
 const MESSAGES = {
-  'مبلغ التحصيل مختلف عن المطلوب. اتصل بيا قبل ما تسلّم الطلب': {
-    en: 'The collected amount must match the amount due. Call your supervisor before handing over the order.',
-    ur: 'وصول شدہ رقم واجب الادا رقم کے برابر ہونی چاہیے۔ آرڈر دینے سے پہلے انچارج کو کال کریں۔',
+  'لا يمكن تأكيد الطلب. مبلغ التحصيل لا يطابق المطلوب. يرجى الاتصال بالمكتب.': {
+    en: 'Order blocked. The collected amount does not match the amount due. Contact the office.',
+    ur: 'آرڈر کی تصدیق روک دی گئی ہے۔ درج کردہ رقم واجب الادا رقم سے مختلف ہے۔ دفتر سے رابطہ کریں۔',
   },
   'رقم العملية غلط': { en: 'Invalid action identifier', ur: 'غلط کارروائی نمبر' },
   'الطلب اتحدث بالفعل، حدّث القائمة': { en: 'This stop has changed. Refresh the route and review it.', ur: 'آرڈر بدل گیا ہے۔ فہرست تازہ کریں۔' },
