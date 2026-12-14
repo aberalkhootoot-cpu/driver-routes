@@ -1,253 +1,317 @@
-# 🚚 driver-routes — مسار السواق
+# driver-routes
 
-أداة بسيطة جدًا:
-- **الأوبريشن** يدخّل الطلبات (لينك جوجل ماب + بيانات العميل) ويحدد السواق.
-- **السيستم** يرتب أحسن مسار.
-- **السواق** يشوف الطلبات نقط مترقّمة على الخريطة. يدوس على أي نقطة يلاقي الاسم، والرقم، والتحصيل، وعدد القطع، والصور، وهل الطلب **تسليم 📦 ولا استلام 📥**.
-- **API** كامل عشان تربطه بعد كده بالسيستم بتاعكم.
+**A simple delivery and pickup app for drivers.** Paste Google Maps links, get the best route, and send it to the driver's phone.
 
-| الشاشة | الرابط |
+![Driver app in English, Arabic and Urdu](docs/screenshots/hero.png)
+
+- **Operations** add stops from Google Maps links, with the customer's name, phone, cash to collect, number of pieces and photos, then assign a driver.
+- **The system** sorts the stops into the best route.
+- **The driver** sees numbered stops on a map. Each stop says clearly whether it is a **delivery** (give to customer) or a **pickup** (take from customer), and how much cash to collect.
+- **A full REST API** lets you connect your own system later.
+- **3 languages:** English, Arabic and Urdu.
+
+| Screen | URL |
 |---|---|
-| تطبيق السواق (موبايل) | `http://SERVER/` |
-| لوحة الأوبريشن | `http://SERVER/admin` |
+| Driver app (phone) | `https://YOUR-SERVER/` |
+| Operations dashboard | `https://YOUR-SERVER/admin` |
 
-## التشغيل
+---
 
-نفس الكود بيشتغل بطريقتين:
-- **Cloudflare Workers (الأساسي):** ببلاش ومن غير سيرفر. البيانات في D1 والصور في KV. التفاصيل في قسم "النشر على Cloudflare" تحت.
-- **Node.js 22.13 أو أحدث** على أي جهاز أو سيرفر أو Docker. هنا البيانات في SQLite المدمجة في Node، والصور في فولدر `uploads/`.
+## Screenshots
 
-على Node:
+### Driver app
+
+Built for drivers who don't read much: big buttons, colors and icons, and as few words as possible.
+
+| Sign in | Delivery with cash | Pickup | Report a problem |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/driver-login.png" width="200"> | <img src="docs/screenshots/driver-delivery.png" width="200"> | <img src="docs/screenshots/driver-pickup.png" width="200"> | <img src="docs/screenshots/driver-problem.png" width="200"> |
+
+- **Blue = delivery, purple = pickup.** The color and the arrow show the type before the driver reads anything.
+- **Cash to collect** is in a large orange box. Stops with cash also have a coin badge on the map.
+- **Call, WhatsApp and Go** buttons. Go opens Google Maps with directions.
+- **Slide to complete**, so a stop can't be marked done by an accidental tap. When there is cash, the app asks how much was collected. A proof photo is optional.
+- **Problem reasons are icons** (no answer, wrong address, refused, postponed, closed, other). No typing needed.
+- **"Sort from my location"** reorders the remaining stops from where the driver is now.
+
+### Operations dashboard
+
+![Operations dashboard](docs/screenshots/ops-dashboard.png)
+
+- Today's stops in route order, with a live summary: deliveries, pickups, done, problems, pieces, and cash collected against cash expected.
+- **Best route** button, and **Open in Google Maps** for the whole route.
+- **Paste from Excel** to add many stops at once.
+- Move a stop to another driver from the table.
+- Manage drivers, and set each driver's language.
+
+<details>
+<summary>Adding a stop</summary>
+
+![New stop form](docs/screenshots/ops-new-stop.png)
+
+Paste any Google Maps link, short `maps.app.goo.gl` links included, and press **Check** to confirm the location.
+</details>
+
+---
+
+## How it works
+
+Each stop on the map is one **stop**:
+
+| Field | Meaning |
+|---|---|
+| `type` | **`delivery`** = give to customer, **`pickup`** = take from customer |
+| `customer_name`, `phone`, `address`, `notes` | Customer details |
+| `maps_url` **or** `lat` + `lng` | Location. Links are converted to coordinates automatically, short links included |
+| `cod_amount` | Cash to collect (0 = none) |
+| `pieces` | Number of pieces |
+| `photos` | Photos |
+| `driver_id` or `driver_phone` | Assigned driver |
+| `date` | Delivery day, `YYYY-MM-DD` (default: today) |
+| `external_ref` | The order number in your own system |
+| `depends_on` or `depends_on_ref` | Links a delivery to the pickup it needs. The route always puts the pickup first |
+| `status` | `pending`, `done` or `failed` |
+| `fail_reason` | `no_answer` · `wrong_address` · `refused` · `postponed` · `closed`, or free text |
+| `collected_amount`, `proof_photo`, `completed_at` | Filled in by the driver |
+| `seq` | Position in the route |
+
+**Route sorting**
+- Uses real driving times from **OSRM**, and falls back to straight-line distance if OSRM is unavailable.
+- Nearest stop first, then improved with 2-opt and Or-opt until nothing gets shorter.
+- A pickup always comes before the delivery that depends on it.
+- Finished stops stay at the top; only the remaining stops are reordered.
+
+**Languages**
+- The driver picks a language on the sign-in screen or from the top bar. Operations can also set each driver's language.
+- API errors follow the `X-Lang: en | ar | ur` header (default Arabic).
+- Translations live in `public/i18n.js` (screens) and `src/messages.js` (server errors).
+
+---
+
+## Run it
+
+The same code runs in two ways:
+
+- **Cloudflare Workers** (main setup): free, no server to look after. Data is stored in D1 and photos in KV.
+- **Node.js 22.13+** on any machine, server or Docker. Data is stored in SQLite and photos in `uploads/`.
+
+### Deploy to Cloudflare (automatic)
+
+Every push to `main` deploys through GitHub Actions. Do this once:
+
+1. Create a Cloudflare API token: **dash.cloudflare.com/profile/api-tokens** → **Create Token** → **Edit Cloudflare Workers** template → under Permissions add **Account · D1 · Edit** → create, and copy the token.
+2. In this repo, open **Settings → Secrets and variables → Actions** and add:
+   - `CLOUDFLARE_API_TOKEN`: the token from step 1.
+   - `ADMIN_API_KEY`: the password for the operations dashboard (8+ characters).
+3. Push to `main`, or run the **Deploy to Cloudflare** workflow by hand.
+
+The first run creates the database and photo storage. The app link is printed in the **Deploy** step of the run, like `https://driver-routes.<name>.workers.dev`.
+
+Currency, country code and time zone are set under `vars` in `wrangler.jsonc`.
+
+<details>
+<summary>Deploy from your own computer instead</summary>
+
+```bash
+npx wrangler login
+npx wrangler d1 create driver-routes          # put the database_id in wrangler.jsonc
+npx wrangler kv namespace create PHOTOS       # put the id in wrangler.jsonc
+npx wrangler secret put ADMIN_API_KEY
+npm run cf:deploy
+```
+</details>
+
+### Run with Node
+
 ```bash
 npm install
-cp .env.example .env      # وغيّر ADMIN_API_KEY
-ADMIN_API_KEY=xxxx npm start
-npm run seed              # (اختياري، والسيرفر شغال) بيانات تجريبية: سواق 01000000000 كود 1234
+cp .env.example .env      # then change ADMIN_API_KEY
+npm start
+npm run seed              # optional, with the server running: demo driver 01000000000, PIN 1234
 ```
 
-أو بـ Docker:
+Or with Docker:
 
 ```bash
 docker build -t driver-routes .
-docker run -d -p 3000:3000 -e ADMIN_API_KEY=xxxx -v driver-data:/app/data -v driver-uploads:/app/uploads driver-routes
+docker run -d -p 3000:3000 -e ADMIN_API_KEY=xxxx \
+  -v driver-data:/app/data -v driver-uploads:/app/uploads driver-routes
 ```
 
-> ⚠️ لازم يشتغل على **HTTPS** في التشغيل الحقيقي، عشان الـ GPS والكاميرا يشتغلوا على موبايل السواق.
+> **Use HTTPS in production.** Phones only allow GPS and the camera on HTTPS sites.
 
-### الإعدادات (متغيرات البيئة)
+<details>
+<summary>Run on your own server (Oracle Cloud Always Free or any Ubuntu)</summary>
 
-| المتغير | الافتراضي | الشرح |
-|---|---|---|
-| `ADMIN_API_KEY` | `change-me` | مفتاح لوحة الأوبريشن والـ API. **لازم يتغير.** |
-| `PORT` | `3000` | |
-| `DB_PATH` | `data/app.db` | مكان قاعدة البيانات |
-| `UPLOADS_DIR` | `uploads/` | مكان الصور |
-| `ROUTING` | `osrm` | `osrm` = يحسب بالطرق الحقيقية (ولو فشل يرجع للخط المستقيم تلقائيًا). `straight` = خط مستقيم بس |
-| `OSRM_URL` | `https://router.project-osrm.org` | السيرفر العام للتجربة بس. للتشغيل الحقيقي يُفضّل سيرفر OSRM خاص بيكم (مجاني) |
-| `GOOGLE_MAPS_API_KEY` | — | اختياري: لو اللينك فيه اسم مكان بس من غير إحداثيات |
-| `WEBHOOK_URL` | — | اختياري: السيستم يبعت لكم إشعار لما حالة الطلب تتغير |
-| `DEPOT_LAT` / `DEPOT_LNG` | — | اختياري: مكان المخزن (نقطة البداية الافتراضية للمسار) |
-| `COUNTRY_CODE` | `20` | كود الدولة لروابط الواتساب (السعودية 966، الإمارات 971، باكستان 92) |
-| `CURRENCY` | `EGP` | العملة: `EGP`, `SAR`, `AED`, `KWD`, `QAR`, `OMR`, `BHD`, `PKR` |
-| `TZ` | `Africa/Cairo` | المنطقة الزمنية لتاريخ "النهارده" |
+The `deploy/` folder has Docker Compose for the app, plus Caddy for automatic HTTPS.
 
-## اللغات 🌐
-
-التطبيق بـ **3 لغات: English · العربية · اردو**.
-- السواق يختار لغته من شاشة الدخول، أو من زرار اللغة اللي فوق.
-- الأوبريشن يقدر يحدد لغة كل سواق من صفحة السواقين، وبتتطبق أول ما السواق يدخل.
-- لوحة الأوبريشن فيها اختيار لغة كمان.
-- رسايل الأخطاء من الـ API بترجع بلغة الهيدر `X-Lang: en | ar | ur` (الافتراضي العربي).
-- الترجمات كلها في `public/i18n.js` (الشاشات) و `src/messages.js` (أخطاء السيرفر).
-
-## الفكرة الأساسية: الطلب = نقطة (Stop)
-
-كل نقطة على الخريطة ليها:
-
-| الحقل | الشرح |
-|---|---|
-| `type` | **`delivery`** = تسليم للعميل، **`pickup`** = استلام من العميل |
-| `customer_name`, `phone`, `address`, `notes` | بيانات العميل |
-| `maps_url` **أو** `lat` + `lng` | المكان. اللينك بيتحوّل لإحداثيات تلقائيًا، حتى اللينكات المختصرة `maps.app.goo.gl` |
-| `cod_amount` | مبلغ التحصيل (0 = مفيش تحصيل) |
-| `pieces` | عدد القطع |
-| `photos` | صور |
-| `driver_id` أو `driver_phone` | السواق |
-| `date` | يوم التوصيل `YYYY-MM-DD` (الافتراضي النهارده) |
-| `external_ref` | رقم الطلب في السيستم بتاعكم |
-| `depends_on` أو `depends_on_ref` | لو الطلب تسليم لحاجة لازم تتستلم الأول: رقم نقطة الاستلام. المسار هيخلّي الاستلام قبل التسليم دايمًا |
-| `status` | `pending` مستني / `done` تم / `failed` مشكلة (ومعاها `fail_reason`) |
-| `fail_reason` | كود ثابت: `no_answer` · `wrong_address` · `refused` · `postponed` · `closed`، أو نص حر لو السواق كتب سبب تاني |
-| `collected_amount`, `proof_photo`, `completed_at` | السواق بيملاها وقت التسليم |
-| `seq` | الترتيب في المسار |
-
-## ترتيب المسار
-
-- بيستخدم **OSRM** عشان يجيب أوقات السواقة الحقيقية بين كل النقط، ولو مش متاح بيستخدم المسافة المستقيمة.
-- الخوارزمية: أقرب نقطة الأول، وبعدها تحسينات (2-opt و Or-opt) لحد ما مفيش تحسين تاني.
-- بيحترم قاعدة **الاستلام قبل التسليم المرتبط بيه**.
-- النقط اللي خلصت بتفضل في أولها، والترتيب بيتعمل للباقي بس.
-- السواق يقدر يدوس **"📍 رتّب من مكاني"** عشان يرتب الباقي من مكانه الحالي.
-
----
-
-## 🔌 الـ API
-
-كل طلبات الأوبريشن والسيستم الخارجي محتاجة المفتاح:
-
-```
-X-API-Key: <ADMIN_API_KEY>
-```
-(أو `Authorization: Bearer <ADMIN_API_KEY>`)
-
-الأخطاء بترجع بالشكل ده: `{ "error": "رسالة بالعربي" }`
-
-### السواقين
-
-| | |
-|---|---|
-| `GET /api/drivers` | كل السواقين |
-| `POST /api/drivers` | `{ "name", "phone", "pin", "lang"?: "ar" \| "en" \| "ur" }` |
-| `PATCH /api/drivers/:id` | `{ "name"?, "phone"?, "pin"?, "active"?, "lang"? }` |
-| `DELETE /api/drivers/:id` | طلباته بتفضل موجودة من غير سواق |
-
-### الطلبات
-
-| | |
-|---|---|
-| `GET /api/stops?date=&driver_id=&status=&type=&external_ref=` | بحث (`driver_id=none` = من غير سواق) |
-| `GET /api/stops/:id` | |
-| `POST /api/stops` | JSON، أو `multipart/form-data` مع صور في حقل `photos` |
-| `POST /api/stops/bulk` | `{ "stops": [ ... ] }` لحد 500. بيرجع `{ created, errors }` والأخطاء لكل صف لوحده |
-| `PATCH /api/stops/:id` | تعديل أي حقل، تغيير السواق، أو `status` |
-| `POST /api/stops/:id/photos` | إضافة صور (multipart `photos`) |
-| `DELETE /api/stops/:id` | |
-| `POST /api/parse-link` | `{ "url" }` ← `{ lat, lng, resolved_url }` |
-
-مثال:
-
-```bash
-curl -X POST http://localhost:3000/api/stops \
-  -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{
-    "type": "delivery",
-    "customer_name": "أحمد محمود",
-    "phone": "01022223333",
-    "maps_url": "https://maps.app.goo.gl/xxxx",
-    "cod_amount": 450,
-    "pieces": 2,
-    "notes": "الدور الرابع",
-    "driver_phone": "01000000000",
-    "external_ref": "ORD-1001"
-  }'
-```
-
-### المسار
-
-| | |
-|---|---|
-| `GET /api/routes?driver_id=&date=` | المسار مترتب + ملخص (`summary`) + `google_maps_url` لأول 10 نقط |
-| `POST /api/routes/optimize` | `{ "driver_id", "date"?, "start"?: { "lat", "lng" } }` |
-| `PUT /api/routes/order` | ترتيب يدوي: `{ "driver_id", "date", "order": [ids...] }` |
-
-`summary` = `{ total, pending, done, failed, deliveries, pickups, pieces, cod_expected, cod_collected }`
-
-### تطبيق السواق (`Authorization: Bearer <token>`)
-
-| | |
-|---|---|
-| `POST /api/driver/login` | `{ "phone", "pin" }` ← `{ token, driver }` |
-| `GET /api/driver/route?date=` | مسار السواق |
-| `POST /api/driver/route/optimize` | `{ "lat", "lng" }` ترتيب من مكانه |
-| `POST /api/driver/stops/:id/done` | `collected_amount`?، `proof` (صورة)؟ |
-| `POST /api/driver/stops/:id/failed` | `reason`، `proof`؟ |
-| `POST /api/driver/stops/:id/undo` | رجوع لـ "مستني" |
-
-### Webhook
-
-لو `WEBHOOK_URL` متحدد، السيستم بيبعت `POST`:
-
-```json
-{ "event": "stop.status_changed", "at": "2026-12-11T10:00:00.000Z", "data": { "id": 5, "status": "done", "...": "..." } }
-```
-الأحداث: `stop.created` و `stop.status_changed`
-
----
-
-## التطوير
-
-```bash
-npm run dev       # Node، بيعيد التشغيل مع أي تعديل
-npm run cf:dev    # Cloudflare محليًا (D1 وKV بيتعملوا على الجهاز)، على http://127.0.0.1:8787
-npm test          # الاختبارات على Node
-# نفس الاختبارات على Cloudflare المحلي (محتاج .dev.vars فيه ADMIN_API_KEY=local-dev-key):
-TEST_BASE_URL=http://127.0.0.1:8787 TEST_KEY=local-dev-key node --test test/api.test.js
-```
-
-```
-src/
-  app.js               كل الـ API (Hono)، نفس الكود لـ Node وCloudflare
-  worker.js            تشغيل Cloudflare Workers
-  server.js            تشغيل Node
-  node-app.js          الملفات الثابتة على Node
-  adapters/node.js     SQLite + فولدر الصور
-  adapters/cloudflare.js  D1 + KV للصور
-  schema.js            الجداول
-  config.js            الإعدادات
-  lib/maps-link.js     تحويل لينكات جوجل ماب لإحداثيات
-  lib/optimize.js      ترتيب المسار
-public/
-  index.html, driver.js   تطبيق السواق (PWA)
-  admin.html, admin.js    لوحة الأوبريشن
-scripts/
-  build-assets.js      بيجهّز dist/ للصفحات على Cloudflare
-  seed.js              بيانات تجريبية عن طريق الـ API
-wrangler.jsonc         إعدادات Cloudflare
-```
-
-## الخطوات الجاية المقترحة
-- [ ] صلاحيات منفصلة لكل موظف أوبريشن، بدل مفتاح واحد للكل
-- [ ] تتبع مكان السواق لحظيًا على لوحة الأوبريشن
-- [ ] رسالة واتساب أوتوماتيك للعميل: "السواق في الطريق"
-- [ ] تقرير تقفيل الوردية (الفلوس اللي مع كل سواق)
-- [ ] توزيع الطلبات تلقائيًا على أكتر من سواق (VROOM)
-- [ ] شغل أوفلاين كامل مع مزامنة لما النت يرجع
-
-## النشر على Cloudflare (ببلاش، من غير سيرفر)
-1. اعمل حساب على Cloudflare، وافتح **Workers & Pages** مرة عشان يتعمل لك دومين `workers.dev`.
-2. من الجهاز:
-   ```bash
-   npx wrangler login
-   npx wrangler d1 create driver-routes          # حط الـ database_id في wrangler.jsonc
-   npx wrangler kv namespace create PHOTOS       # حط الـ id في wrangler.jsonc
-   npx wrangler secret put ADMIN_API_KEY         # باسورد لوحة الأوبريشن
-   npm run cf:deploy
-   ```
-3. اللينك هيبقى `https://driver-routes.<اسمك>.workers.dev`، والجداول بتتعمل لوحدها مع أول طلب.
-- العملة وكود الدولة والتوقيت بيتغيروا من `vars` في `wrangler.jsonc`.
-- الصور بتتصغّر على الموبايل قبل الرفع (حوالي 1600px)، فالمساحة المجانية بتكفي آلاف الصور.
-
-## تطبيق أندرويد (APK)
-فولدر `android/` فيه تطبيق أندرويد صغير بيفتح تطبيق السواق من السيرفر. فيه دعم للـ GPS والكاميرا، ولينكات الاتصال والواتساب وجوجل ماب بتتفتح في تطبيقاتها.
-- أول مرة يفتح، بيطلب عنوان السيرفر (مثلًا `https://orders.example.com`). لو السيرفر مش متاح، بتظهر نفس الشاشة عشان يحاول تاني أو يغيّر العنوان.
-- السيرفر لازم يكون **HTTPS** عشان الموقع يشتغل.
-- البناء (من غير Android Studio):
-  ```bash
-  sudo apt-get install android-sdk android-sdk-platform-23 dalvik-exchange openjdk-17-jdk
-  ./android/build.sh
-  ```
-- أول بناء بيعمل مفتاح توقيع في `android/keystore/` (مش بيترفع على git). **احتفظ بيه:** أي تحديث للتطبيق لازم يتوقّع بنفس المفتاح، وإلا السواق هيضطر يمسح التطبيق وينزّله تاني. لبناء بمفتاح موجود: `KEYSTORE=/path/release.jks KS_PASS=... ./android/build.sh`.
-- لما تعمل تحديث، زوّد `versionCode` في `android/AndroidManifest.xml`.
-
-## التشغيل على سيرفر (Oracle Cloud Always Free أو أي Ubuntu)
-فولدر `deploy/` فيه كل حاجة: Docker Compose للتطبيق، وCaddy بيعمل HTTPS لوحده.
-1. افتح البورتات 80 و443 في الـ Security List بتاعة الشبكة في Oracle.
-2. اعمل دومين مجاني من duckdns.org ووجّهه على IP السيرفر.
-3. على السيرفر:
+1. Open ports 80 and 443 (in Oracle: the network's Security List).
+2. Point a domain at the server's IP. A free one from duckdns.org works.
+3. On the server:
    ```bash
    git clone https://github.com/aberalkhootoot-cpu/driver-routes.git
    cd driver-routes
    CURRENCY=EGP COUNTRY_CODE=20 bash deploy/install.sh NAME.duckdns.org
    ```
-   السكربت بيثبّت Docker، ويفتح البورتات في فايروول السيرفر، ويعمل `.env` بمفتاح أدمن عشوائي، ويشغّل كل حاجة. في الآخر بيطبع لينك التطبيق ومفتاح الأدمن.
-4. للتحديث بعد كده: `bash deploy/update.sh`. البيانات في `data/` والصور في `uploads/` مش بتتمسح.
+   The script installs Docker, opens the firewall, creates `.env` with a random admin key, and starts everything. It prints the app link and the admin key at the end.
+4. To update later: `bash deploy/update.sh`. Data in `data/` and photos in `uploads/` are kept.
+</details>
+
+### Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ADMIN_API_KEY` | `change-me` | Password for the dashboard and the API. **Change it.** |
+| `PORT` | `3000` | Node only |
+| `DB_PATH` | `data/app.db` | Node only: database file |
+| `UPLOADS_DIR` | `uploads/` | Node only: photo folder |
+| `ROUTING` | `osrm` | `osrm` = real roads, with a straight-line fallback. `straight` = straight lines only |
+| `OSRM_URL` | `https://router.project-osrm.org` | The public demo server. For real use, run your own OSRM (free) |
+| `GOOGLE_MAPS_API_KEY` | — | Optional: for links that hold only a place name, no coordinates |
+| `WEBHOOK_URL` | — | Optional: notifies your system when a stop changes |
+| `DEPOT_LAT` / `DEPOT_LNG` | — | Optional: default starting point for routes |
+| `COUNTRY_CODE` | `20` | Used for WhatsApp links (Saudi Arabia 966, UAE 971, Pakistan 92) |
+| `CURRENCY` | `EGP` | `EGP`, `SAR`, `AED`, `KWD`, `QAR`, `OMR`, `BHD`, `PKR` |
+| `TZ` | `Africa/Cairo` | Time zone that decides what "today" means |
+
+---
+
+## API
+
+Operations and external systems send the admin key:
+
+```
+X-API-Key: <ADMIN_API_KEY>
+```
+or `Authorization: Bearer <ADMIN_API_KEY>`. Errors look like `{ "error": "message" }`.
+
+### Drivers
+
+| | |
+|---|---|
+| `GET /api/drivers` | List drivers |
+| `POST /api/drivers` | `{ "name", "phone", "pin", "lang"?: "ar" \| "en" \| "ur" }` |
+| `PATCH /api/drivers/:id` | `{ "name"?, "phone"?, "pin"?, "active"?, "lang"? }` |
+| `DELETE /api/drivers/:id` | The driver's stops are kept, unassigned |
+
+### Stops
+
+| | |
+|---|---|
+| `GET /api/stops?date=&driver_id=&status=&type=&external_ref=` | Search (`driver_id=none` = unassigned) |
+| `GET /api/stops/:id` | One stop |
+| `POST /api/stops` | JSON, or `multipart/form-data` with images in `photos` |
+| `POST /api/stops/bulk` | `{ "stops": [ ... ] }`, up to 500. Returns `{ created, errors }` with errors per row |
+| `PATCH /api/stops/:id` | Change any field, the driver, or `status` |
+| `POST /api/stops/:id/photos` | Add photos (multipart `photos`) |
+| `DELETE /api/stops/:id` | Delete |
+| `POST /api/parse-link` | `{ "url" }` → `{ lat, lng, resolved_url }` |
+
+Example:
+
+```bash
+curl -X POST https://YOUR-SERVER/api/stops \
+  -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{
+    "type": "delivery",
+    "customer_name": "Ahmed Mahmoud",
+    "phone": "01022223333",
+    "maps_url": "https://maps.app.goo.gl/xxxx",
+    "cod_amount": 450,
+    "pieces": 2,
+    "notes": "4th floor",
+    "driver_phone": "01000000000",
+    "external_ref": "ORD-1001"
+  }'
+```
+
+### Routes
+
+| | |
+|---|---|
+| `GET /api/routes?driver_id=&date=` | The sorted route, a `summary`, and a `google_maps_url` for the first 10 stops |
+| `POST /api/routes/optimize` | `{ "driver_id", "date"?, "start"?: { "lat", "lng" } }` |
+| `PUT /api/routes/order` | Manual order: `{ "driver_id", "date", "order": [ids...] }` |
+
+`summary` = `{ total, pending, done, failed, deliveries, pickups, pieces, cod_expected, cod_collected }`
+
+### Driver app (`Authorization: Bearer <token>`)
+
+| | |
+|---|---|
+| `POST /api/driver/login` | `{ "phone", "pin" }` → `{ token, driver }` |
+| `GET /api/driver/route?date=` | The driver's route |
+| `POST /api/driver/route/optimize` | `{ "lat", "lng" }`: sort from the current location |
+| `POST /api/driver/stops/:id/done` | `collected_amount`?, `proof` (image)? |
+| `POST /api/driver/stops/:id/failed` | `reason`, `proof`? |
+| `POST /api/driver/stops/:id/undo` | Back to pending |
+
+### Webhook
+
+If `WEBHOOK_URL` is set, the app sends a `POST` like this:
+
+```json
+{ "event": "stop.status_changed", "at": "2026-12-11T10:00:00.000Z", "data": { "id": 5, "status": "done", "...": "..." } }
+```
+Events: `stop.created` and `stop.status_changed`.
+
+---
+
+## Android app (APK)
+
+`android/` holds a small Android app that opens the driver app from your server, with GPS and camera support. Call, WhatsApp and Google Maps links open in their own apps.
+
+- On first launch it asks for the server address, such as `https://orders.example.com`. The server must use HTTPS.
+- The design is loaded from the server, so design updates reach drivers without a new APK.
+- Build it without Android Studio:
+  ```bash
+  sudo apt-get install android-sdk android-sdk-platform-23 dalvik-exchange openjdk-17-jdk
+  ./android/build.sh
+  ```
+- The first build creates a signing key in `android/keystore/`, which is not committed. **Keep it safe:** every update must be signed with the same key, or drivers have to uninstall and reinstall. To build with an existing key: `KEYSTORE=/path/release.jks KS_PASS=... ./android/build.sh`.
+- Raise `versionCode` in `android/AndroidManifest.xml` for each update.
+
+---
+
+## Development
+
+```bash
+npm run dev       # Node, restarts on changes
+npm run cf:dev    # Cloudflare locally (local D1 and KV), at http://127.0.0.1:8787
+npm test          # tests on Node
+# the same API tests against local Cloudflare (needs .dev.vars with ADMIN_API_KEY=local-dev-key):
+TEST_BASE_URL=http://127.0.0.1:8787 TEST_KEY=local-dev-key node --test test/api.test.js
+```
+
+```
+src/
+  app.js                  the whole API (Hono), shared by Node and Cloudflare
+  worker.js               Cloudflare Workers entry
+  server.js               Node entry
+  node-app.js             static files on Node
+  adapters/node.js        SQLite + photo folder
+  adapters/cloudflare.js  D1 + KV for photos
+  schema.js               tables
+  config.js               settings
+  lib/maps-link.js        Google Maps link → coordinates
+  lib/optimize.js         route sorting
+public/
+  index.html, driver.js   driver app (PWA)
+  admin.html, admin.js    operations dashboard
+scripts/
+  build-assets.js         builds dist/ for Cloudflare
+  cf-provision.js         creates the D1 database and KV store on first deploy
+  seed.js                 demo data through the API
+deploy/                   Docker Compose + Caddy for your own server
+android/                  Android wrapper app
+wrangler.jsonc            Cloudflare settings
+```
+
+## Ideas for later
+
+- [ ] Separate logins for each operations user, instead of one shared key
+- [ ] Live driver location on the dashboard
+- [ ] Automatic WhatsApp message to the customer: "your driver is on the way"
+- [ ] End-of-shift cash report per driver
+- [ ] Automatic assignment across several drivers (VROOM)
+- [ ] Full offline mode that syncs when the connection returns

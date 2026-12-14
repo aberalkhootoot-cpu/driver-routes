@@ -8,3 +8,4 @@ deploy
 dist
 .wrangler
 .dev.vars
+docs
