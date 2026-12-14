@@ -149,9 +149,7 @@ const sheetHeight = () => $('card').offsetHeight || 360;
 function initMap() {
   if (map) return;
   map = L.map('map', { zoomControl: false }).setView([25.2048, 55.2708], 11);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO',
-  }).addTo(map);
+  addStreetBasemap(map);
   lineLayer = L.layerGroup().addTo(map);
   markersLayer = L.layerGroup().addTo(map);
   new ResizeObserver(() => document.documentElement.style.setProperty('--sheet-h', `${sheetHeight()}px`)).observe($('card'));

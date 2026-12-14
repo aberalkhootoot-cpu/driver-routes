@@ -1,5 +1,13 @@
 'use strict';
 
+function addStreetBasemap(map) {
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxNativeZoom: 19,
+    maxZoom: 20,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }).addTo(map);
+}
+
 function mapsExternalTarget() {
   return window.AndroidApp ? '_self' : '_blank';
 }

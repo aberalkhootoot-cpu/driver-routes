@@ -47,6 +47,8 @@ html[lang="ur"] .brand h1 { font-size: 30px; line-height: 1.9; }
 /* ================= app ================= */
 #app { position: fixed; inset: 0; overflow: hidden; }
 #map { position: absolute; inset: 0; z-index: 0; background: #e8ecf1; }
+#map .leaflet-bottom.leaflet-right { bottom: calc(var(--sheet-h, 360px) + 2px); }
+:dir(rtl) #map .leaflet-bottom.leaflet-right { left: 4px; right: auto; }
 .leaflet-control-attribution { font-size: 9px; }
 
 .topbar {

@@ -246,7 +246,7 @@ function selectStop(id) {
 // ---------------- map ----------------
 function initMap() {
   map = L.map('amap').setView([25.2048, 55.2708], 11);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+  addStreetBasemap(map);
   layer = L.layerGroup().addTo(map);
 }
 
