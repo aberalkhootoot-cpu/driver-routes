@@ -377,17 +377,17 @@ function bindSlider(el, onDone) {
     if (Math.abs(dx) > 4) moved = true;
     setPos(dx);
   });
-  const end = () => {
+  const end = (event) => {
     if (!dragging) return;
     dragging = false;
-    if (pos >= max * 0.8) {
+    if (event.type === 'pointerup' && pos >= max * 0.8) {
       setPos(max);
       vibrate(30);
       onDone(() => { knob.classList.add('back'); setPos(0); });
     } else {
       knob.classList.add('back');
       setPos(0);
-      if (!moved) { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); }
+      if (event.type === 'pointerup' && !moved) { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); }
     }
   };
   knob.addEventListener('pointerup', end);

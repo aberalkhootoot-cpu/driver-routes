@@ -7,6 +7,7 @@ const money = (v) => `<span class="n">${esc(fmtMoney(v))}</span>`;
 
 const st = { key: localStorage.getItem('admin_key'), drivers: [], stops: [], route: null, selected: null, editing: null, today: null };
 let map, layer, refreshTimer;
+let mapCheckVersion = 0;
 
 async function api(method, url, body) {
   const opts = { method, headers: { ...langHeaders(), 'X-API-Key': st.key } };
@@ -286,6 +287,7 @@ function fillDriverSelect(sel, value) {
 }
 
 async function openStopForm(stop = null) {
+  mapCheckVersion++;
   st.editing = stop;
   const f = $('stopForm');
   f.reset();
@@ -313,6 +315,7 @@ async function openStopForm(stop = null) {
 }
 
 $('stopForm').maps_url.addEventListener('input', () => {
+  mapCheckVersion++;
   const f = $('stopForm');
   f.lat.value = ''; f.lng.value = '';
   $('linkStatus').textContent = '';
@@ -320,12 +323,17 @@ $('stopForm').maps_url.addEventListener('input', () => {
 
 $('checkLink').onclick = async () => {
   const f = $('stopForm');
+  const version = ++mapCheckVersion;
+  const input = f.maps_url.value;
+  const isCurrent = () => version === mapCheckVersion && $('stopDlg').open && f.maps_url.value === input;
   $('linkStatus').textContent = t('f_searching');
   try {
-    const r = await api('POST', '/api/parse-link', { url: f.maps_url.value });
+    const r = await api('POST', '/api/parse-link', { url: input });
+    if (!isCurrent()) return;
     f.lat.value = r.lat; f.lng.value = r.lng;
     $('linkStatus').innerHTML = `<span class="ok">${icon('circle-check')} ${esc(t('f_found', { c: `${r.lat.toFixed(5)}, ${r.lng.toFixed(5)}` }))}</span> <a target="_blank" href="https://www.google.com/maps?q=${r.lat},${r.lng}">${esc(t('f_view'))} ${icon('external-link')}</a>`;
   } catch (e) {
+    if (!isCurrent()) return;
     $('linkStatus').innerHTML = `<span class="bad">${icon('circle-alert')} ${esc(e.message)}</span>`;
   }
 };
