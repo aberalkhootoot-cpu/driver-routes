@@ -56,9 +56,10 @@ test('full flow: driver, stops, optimize, driver app, done/failed', async () => 
 
   const date = '2026-12-11';
   const pickup = await call('POST', '/api/stops', {
-    type: 'pickup', customer_name: 'مورد', maps_url: 'https://maps.google.com/?q=30.0,31.5',
+    type: 'pickup', customer_name: 'مورد', maps_url: 'استلام من المورد https://maps.google.com/?q=30.0,31.5 اليوم',
     driver_id: d.body.id, date, external_ref: `P-${RUN}`,
   });
+  assert.equal(pickup.body.maps_url, 'https://maps.google.com/?q=30.0,31.5');
   assert.equal(pickup.status, 201, JSON.stringify(pickup.body));
   assert.equal(pickup.body.type, 'pickup');
 

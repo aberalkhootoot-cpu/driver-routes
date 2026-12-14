@@ -69,6 +69,21 @@ function extractPlaceQuery(url) {
 
 const SHORT_HOSTS = /^(maps\.app\.goo\.gl|goo\.gl|g\.co|maps\.google\.[a-z.]+|www\.google\.[a-z.]+|google\.[a-z.]+)$/i;
 
+// A shared message can include the order number, phone and cash alongside the link.
+function mapInput(value) {
+  const text = String(value ?? '').trim();
+  const links = text.match(/https?:\/\/[^\s<>"'\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gi) || [];
+  for (const raw of links) {
+    let candidate = raw.replace(/[.,،؛;!?؟\]}>]+$/u, '');
+    if (candidate.endsWith(')') && !candidate.includes('(')) candidate = candidate.slice(0, -1);
+    let link;
+    try { link = new URL(candidate); } catch { continue; }
+    if (!SHORT_HOSTS.test(link.hostname)) continue;
+    if (/^(?:maps\.|g\.co$|goo\.gl$)/i.test(link.hostname) || /^\/maps(?:\/|$)/.test(link.pathname)) return candidate;
+  }
+  return text;
+}
+
 /** يتابع التحويلات للينكات المختصرة ويرجع كل اللينكات اللي عدى عليها */
 async function followRedirects(url, fetchImpl = fetch, maxHops = 6) {
   const chain = [url];
@@ -106,7 +121,7 @@ async function geocode(query, apiKey, fetchImpl = fetch) {
  * يرجع { lat, lng, resolved_url } أو يرمي Error برسالة عربي واضحة.
  */
 async function resolveMapsLink(input, { fetchImpl = fetch, googleApiKey = '' } = {}) {
-  const url = String(input || '').trim();
+  const url = mapInput(input);
   if (!url) throw new Error('لينك الخريطة فاضي');
 
   const direct = extractCoords(url);
@@ -140,4 +155,4 @@ async function resolveMapsLink(input, { fetchImpl = fetch, googleApiKey = '' } =
   throw new Error('مش لاقي الإحداثيات في اللينك. افتح المكان في جوجل ماب واعمل مشاركة (Share) وابعت اللينك، أو اكتب الإحداثيات');
 }
 
-module.exports = { extractCoords, extractPlaceQuery, resolveMapsLink };
+module.exports = { mapInput, extractCoords, extractPlaceQuery, resolveMapsLink };

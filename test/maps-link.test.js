@@ -38,3 +38,15 @@ test('reads coordinates from final page body when URL has none', async () => {
 test('clear Arabic error when nothing found', async () => {
   await assert.rejects(resolveMapsLink('hello'), /الإحداثيات/);
 });
+
+test('extracts only the shared map link from a delivery message before resolving redirects', async () => {
+  const short = 'https://maps.app.goo.gl/example';
+  const pin = 'https://www.google.com/maps?q=25.2,55.3';
+  const fetchImpl = async (url) => {
+    assert.equal(url, short);
+    return new Response(null, { status: 302, headers: { location: pin } });
+  };
+  const message = `Delivery S-123 cash 320 +971 50 000 0000 (${short}). ملاحظات`;
+  assert.deepEqual(await resolveMapsLink(message, { fetchImpl }), { lat: 25.2, lng: 55.3, resolved_url: pin });
+  assert.deepEqual(await resolveMapsLink('Location: ' + pin + ' Thank you'), { lat: 25.2, lng: 55.3, resolved_url: pin });
+});

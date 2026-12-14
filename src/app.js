@@ -4,7 +4,7 @@
  * db: get/all/run/batch (async)، files: put/get للصور.
  */
 const { Hono } = require('hono');
-const { resolveMapsLink } = require('./lib/maps-link');
+const { mapInput, resolveMapsLink } = require('./lib/maps-link');
 const { optimizeRoute } = require('./lib/optimize');
 const { LANGS, translate, requestLang } = require('./messages');
 
@@ -151,9 +151,10 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
       if (!name) throw new HttpError(400, 'اسم العميل مطلوب');
       f.customer_name = name;
     }
-    for (const k of ['phone', 'address', 'notes', 'external_ref', 'maps_url']) {
+    for (const k of ['phone', 'address', 'notes', 'external_ref']) {
       if (input[k] !== undefined) f[k] = input[k] === null ? null : String(input[k]).trim();
     }
+    if (input.maps_url !== undefined) f.maps_url = input.maps_url === null ? null : mapInput(input.maps_url);
     if (input.cod_amount !== undefined) {
       const v = Number(input.cod_amount || 0);
       if (!Number.isFinite(v) || v < 0) throw new HttpError(400, 'مبلغ التحصيل غلط');
