@@ -151,7 +151,7 @@ The `deploy/` folder has Docker Compose for the app, plus Caddy for automatic HT
    ```bash
    git clone https://github.com/aberalkhootoot-cpu/driver-routes.git
    cd driver-routes
-   CURRENCY=EGP COUNTRY_CODE=20 bash deploy/install.sh NAME.duckdns.org
+   CURRENCY=AED COUNTRY_CODE=971 bash deploy/install.sh NAME.duckdns.org
    ```
    The script installs Docker, opens the firewall, creates `.env` with a random admin key, and starts everything. It prints the app link and the admin key at the end.
 4. To update later: `bash deploy/update.sh`. Data in `data/` and photos in `uploads/` are kept.
@@ -170,9 +170,9 @@ The `deploy/` folder has Docker Compose for the app, plus Caddy for automatic HT
 | `GOOGLE_MAPS_API_KEY` | — | Optional: for links that hold only a place name, no coordinates |
 | `WEBHOOK_URL` | — | Optional: notifies your system when a stop changes |
 | `DEPOT_LAT` / `DEPOT_LNG` | — | Optional: default starting point for routes |
-| `COUNTRY_CODE` | `20` | Used for WhatsApp links (Saudi Arabia 966, UAE 971, Pakistan 92) |
-| `CURRENCY` | `EGP` | `EGP`, `SAR`, `AED`, `KWD`, `QAR`, `OMR`, `BHD`, `PKR` |
-| `TZ` | `Africa/Cairo` | Time zone that decides what "today" means |
+| `COUNTRY_CODE` | `971` | Used for WhatsApp links (Saudi Arabia 966, UAE 971, Pakistan 92) |
+| `CURRENCY` | `AED` | `EGP`, `SAR`, `AED`, `KWD`, `QAR`, `OMR`, `BHD`, `PKR` |
+| `TZ` | `Asia/Dubai` | Time zone that decides what "today" means |
 
 ---
 
@@ -242,7 +242,7 @@ curl -X POST https://YOUR-SERVER/api/stops \
 | `POST /api/driver/login` | `{ "phone", "pin" }` → `{ token, driver }` |
 | `GET /api/driver/route?date=` | The driver's route |
 | `POST /api/driver/route/optimize` | `{ "lat", "lng" }`: sort from the current location |
-| `POST /api/driver/stops/:id/done` | `collected_amount`?, `proof` (image)? |
+| `POST /api/driver/stops/:id/done` | `collected_amount` (required for cash stops, enter 0 if nothing was collected), `proof` (image)? |
 | `POST /api/driver/stops/:id/failed` | `reason`, `proof`? |
 | `POST /api/driver/stops/:id/undo` | Back to pending |
 

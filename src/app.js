@@ -62,7 +62,7 @@ async function readInput(c) {
 
 function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   const app = new Hono();
-  const today = () => todayIn(config.timezone || 'Africa/Cairo');
+  const today = () => todayIn(config.timezone || 'Asia/Dubai');
 
   // ---------------- helpers ----------------
   const driverById = (id) => db.get('SELECT * FROM drivers WHERE id = ?', id);
@@ -331,8 +331,11 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   drv.post('/stops/:id/done', async (c) => {
     const s = await driverStop(c);
     const { body, files: up } = await readInput(c);
-    const collected = body.collected_amount !== undefined && body.collected_amount !== '' && body.collected_amount !== null
-      ? Number(body.collected_amount) : s.cod_amount;
+    const amount = body.collected_amount;
+    const missing = amount == null || (typeof amount === 'string' && amount.trim() === '');
+    if (missing && s.cod_amount > 0) throw new HttpError(400, 'اكتب المبلغ اللي استلمته');
+    if (!missing && typeof amount !== 'string' && typeof amount !== 'number') throw new HttpError(400, 'المبلغ غلط');
+    const collected = missing ? 0 : Number(amount);
     if (!Number.isFinite(collected) || collected < 0) throw new HttpError(400, 'المبلغ غلط');
     const [proof] = await saveFiles(up.proof, 1);
     const updated = await updateStop(s.id, {

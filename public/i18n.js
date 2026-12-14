@@ -188,7 +188,7 @@ function guessLang() {
 }
 
 let LANG = guessLang();
-let CURRENCY = localStorage.getItem('currency') || 'EGP';
+let CURRENCY = localStorage.getItem('currency') || 'AED';
 
 function t(key, vars = {}) {
   let s = I18N[LANG][key] ?? I18N.ar[key] ?? key;

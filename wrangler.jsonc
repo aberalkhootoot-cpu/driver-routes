@@ -17,9 +17,9 @@
   ],
   // ADMIN_API_KEY بيتحط كـ secret: npx wrangler secret put ADMIN_API_KEY
   "vars": {
-    "COUNTRY_CODE": "20",
-    "CURRENCY": "EGP",
-    "TZ": "Africa/Cairo",
+    "COUNTRY_CODE": "971",
+    "CURRENCY": "AED",
+    "TZ": "Asia/Dubai",
     "ROUTING": "osrm"
   },
   "observability": { "enabled": true }

@@ -117,6 +117,38 @@ test('full flow: driver, stops, optimize, driver app, done/failed', async () => 
   assert.ok(hooks.some((h) => h.event === 'stop.status_changed' && h.data.status === 'done'));
 });
 
+test('cash completion requires an explicit amount and accepts zero or partial cash', async () => {
+  const phone = `050${RUN}`;
+  const driver = await call('POST', '/api/drivers', { name: 'Cash test', phone, pin: '1234' });
+  const login = await call('POST', '/api/driver/login', { phone, pin: '1234' }, '');
+  const createStop = async (cod_amount) => {
+    const stop = await call('POST', '/api/stops', { customer_name: 'Test', driver_id: driver.body.id, lat: 25, lng: 55, cod_amount });
+    assert.equal(stop.status, 201);
+    return stop.body.id;
+  };
+  const finish = (id, body) => call('POST', `/api/driver/stops/${id}/done`, body, login.body.token);
+  const id = await createStop(500);
+  for (const value of [undefined, null, '', '  ', false, [], -1, 'invalid']) {
+    assert.equal((await finish(id, { collected_amount: value })).status, 400);
+  }
+  const pending = await call('GET', `/api/stops/${id}`);
+  assert.equal(pending.body.status, 'pending');
+  assert.equal(pending.body.collected_amount, null);
+
+  const fd = new FormData();
+  fd.append('collected_amount', '0');
+  const zero = await fetch(`${base}/api/driver/stops/${id}/done`, {
+    method: 'POST', headers: { Authorization: `Bearer ${login.body.token}` }, body: fd,
+  });
+  assert.equal(zero.status, 200);
+  assert.equal((await zero.json()).collected_amount, 0);
+  const partial = await finish(await createStop(500), { collected_amount: 125.75 });
+  assert.equal(partial.body.collected_amount, 125.75);
+  const noCash = await finish(await createStop(0), {});
+  assert.equal(noCash.body.status, 'done');
+  assert.equal(noCash.body.collected_amount, 0);
+});
+
 test('photo upload with multipart', async () => {
   const fd = new FormData();
   fd.append('customer_name', 'بصور');

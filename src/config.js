@@ -11,11 +11,11 @@ function makeConfig(env = {}) {
     webhookUrl: env.WEBHOOK_URL || '',
     depot:
       env.DEPOT_LAT && env.DEPOT_LNG ? { lat: Number(env.DEPOT_LAT), lng: Number(env.DEPOT_LNG) } : null,
-    // كود الدولة لأرقام الواتساب (مصر = 20)
-    countryCode: String(env.COUNTRY_CODE || '20'),
+    // كود الدولة لأرقام الواتساب (الإمارات = 971)
+    countryCode: String(env.COUNTRY_CODE || '971'),
     // العملة (EGP, SAR, AED, KWD, QAR, OMR, BHD, PKR ...)
-    currency: String(env.CURRENCY || 'EGP').toUpperCase(),
-    timezone: env.TZ || env.TIMEZONE || 'Africa/Cairo',
+    currency: String(env.CURRENCY || 'AED').toUpperCase(),
+    timezone: env.TZ || env.TIMEZONE || 'Asia/Dubai',
   };
 }
 

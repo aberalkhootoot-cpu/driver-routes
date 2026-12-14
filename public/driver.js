@@ -14,7 +14,7 @@ const REASONS = [
 const state = {
   token: localStorage.getItem('drv_token'),
   driver: JSON.parse(localStorage.getItem('drv_info') || 'null'),
-  countryCode: localStorage.getItem('drv_cc') || '20',
+  countryCode: localStorage.getItem('drv_cc') || '971',
   route: null,
   selectedId: null,
   me: null,
@@ -123,7 +123,7 @@ async function doLogin() {
     const data = await api('POST', '/api/driver/login', { phone: $('phone').value, pin: $('pin').value });
     state.token = data.token;
     state.driver = data.driver;
-    state.countryCode = data.country_code || '20';
+    state.countryCode = data.country_code || '971';
     setCurrency(data.currency);
     localStorage.setItem('drv_token', data.token);
     localStorage.setItem('drv_info', JSON.stringify(data.driver));
@@ -148,7 +148,7 @@ const sheetHeight = () => $('card').offsetHeight || 360;
 
 function initMap() {
   if (map) return;
-  map = L.map('map', { zoomControl: false }).setView([30.0444, 31.2357], 11);
+  map = L.map('map', { zoomControl: false }).setView([25.2048, 55.2708], 11);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
     maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO',
   }).addTo(map);
@@ -298,7 +298,7 @@ function renderCard() {
     <div class="result ${s.status === 'done' ? 'ok' : 'bad'}">
       ${icon(s.status === 'done' ? 'circle-check' : 'circle-x')}
       <span>${s.status === 'done'
-        ? `${esc(t('done'))}${s.collected_amount ? ` · ${esc(t('collected', { amount: fmtMoney(s.collected_amount) }))}` : ''}`
+        ? `${esc(t('done'))}${(s.collected_amount || (s.has_cod && s.collected_amount === 0)) ? ` · ${esc(t('collected', { amount: fmtMoney(s.collected_amount) }))}` : ''}`
         : `${esc(t('failed'))} · ${esc(reasonLabel(s.fail_reason))}`}</span>
     </div>
     <button class="undo" data-act="undo">${icon('undo-2')} ${esc(t('undo'))}</button>`;
@@ -338,7 +338,7 @@ function renderCard() {
       input.click();
     };
   }
-  if (q('#slider')) bindSlider(q('#slider'), () => complete(s));
+  if (q('#slider')) bindSlider(q('#slider'), (resetSlider) => complete(s, resetSlider));
   card.scrollTop = 0;
 }
 
@@ -417,11 +417,16 @@ function complete(s, resetSlider) {
   closeModal.onClose = resetSlider;
   openModal(`
     <h2>${icon('banknote')} ${esc(t('how_much'))}</h2>
-    <input class="amount" type="number" id="amount" inputmode="decimal" value="${s.cod_amount}">
+    <input class="amount" type="number" id="amount" inputmode="decimal" required min="0" step="any" aria-label="${esc(t('how_much'))}">
     <button class="btn-ok" id="ok">${icon('check')} ${esc(t('confirm'))}</button>
     <button class="btn-cancel" id="cancel">${esc(t('back'))}</button>`);
   $('cancel').onclick = () => { closeModal(); resetSlider?.(); };
-  $('ok').onclick = () => { closeModal(); submitDone(s, $('amount').value); };
+  const amount = $('amount');
+  $('ok').onclick = () => {
+    if (!amount.reportValidity()) return;
+    closeModal();
+    submitDone(s, amount.value);
+  };
 }
 
 function openFail(s) {

@@ -20,6 +20,7 @@ const MESSAGES = {
   'الطلب المرتبط (depends_on) مش موجود': { en: 'Linked stop (depends_on) not found', ur: 'منسلک آرڈر (depends_on) نہیں ملا' },
   'الطلب مش موجود': { en: 'Stop not found', ur: 'آرڈر نہیں ملا' },
   'الكود (PIN) لازم 4 أرقام على الأقل': { en: 'PIN must be at least 4 digits', ur: 'پن کوڈ کم از کم 4 ہندسوں کا ہو' },
+  'اكتب المبلغ اللي استلمته': { en: 'Enter the amount collected', ur: 'وصول کی گئی رقم درج کریں' },
   'المبلغ غلط': { en: 'Invalid amount', ur: 'غلط رقم' },
   'النوع لازم يكون delivery (تسليم) أو pickup (استلام)': { en: 'type must be delivery or pickup', ur: 'قسم delivery یا pickup ہونی چاہیے' },
   'سجّل دخول تاني': { en: 'Please log in again', ur: 'دوبارہ لاگ ان کریں' },
