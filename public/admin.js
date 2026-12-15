@@ -6,7 +6,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const money = (v) => `<span class="n">${esc(fmtMoney(v))}</span>`;
 
 const st = { key: localStorage.getItem('admin_key'), drivers: [], stops: [], route: null, selected: null, editing: null, today: null };
-let map, refreshTimer;
+let map, refreshTimer, stopsVersion = 0;
+let changingOrder = false;
 let mapCheckVersion = 0;
 
 async function api(method, url, body, signal) {
@@ -48,7 +49,10 @@ function renderStatic() {
 $('langSel').onchange = () => setLang($('langSel').value);
 document.addEventListener('langchange', () => {
   renderStatic();
-  if (!$('main').classList.contains('hidden')) { renderDrivers(); fillDriverFilter(); renderChips(); renderRows(); drawMap(false); }
+  if (!$('main').classList.contains('hidden')) {
+    renderDrivers(); fillDriverFilter(); renderChips(); renderRows(); drawMap(false);
+    renderCashAlerts(); renderCashReport(); renderWarehouses();
+  }
 });
 
 // ---------------- login ----------------
@@ -67,14 +71,21 @@ $('key').onkeydown = (e) => e.key === 'Enter' && login();
 $('logout').onclick = () => { localStorage.removeItem('admin_key'); location.reload(); };
 
 // ---------------- tabs ----------------
-document.querySelectorAll('[data-tab]').forEach((b) => {
-  b.onclick = () => {
-    document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
-    $('tab-stops').classList.toggle('hidden', b.dataset.tab !== 'stops');
-    $('tab-drivers').classList.toggle('hidden', b.dataset.tab !== 'drivers');
-    if (b.dataset.tab === 'stops') setTimeout(() => map.resize(), 50);
-  };
+function showTab(name) {
+  document.querySelectorAll('[data-tab]').forEach(button => {
+    const active = button.dataset.tab === name;
+    button.classList.toggle('on', active);
+    $(`tab-${button.dataset.tab}`).classList.toggle('hidden', !active);
+  });
+  if (name === 'stops') setTimeout(() => map.resize(), 50);
+  if (name === 'cash') Promise.all([loadCashAlerts(), loadCashReport()]).catch(error => toast(error.message));
+  if (name === 'settings') loadDispatchSettings().catch(error => toast(error.message));
+}
+
+document.querySelectorAll('[data-tab]').forEach(button => {
+  button.onclick = () => showTab(button.dataset.tab);
 });
+$('showCashAlerts').onclick = () => showTab('cash');
 
 // ---------------- drivers ----------------
 function fillDriverFilter() {
@@ -156,13 +167,12 @@ async function loadStops() {
   const date = $('date').value;
   const dv = $('driverFilter').value;
   const driverId = currentDriverId();
-  if (driverId) {
-    st.route = await api('GET', `/api/routes?driver_id=${driverId}&date=${date}&overdue=1`);
-    st.stops = st.route.stops;
-  } else {
-    st.route = null;
-    st.stops = await api('GET', `/api/stops?date=${date}&overdue=1${dv === 'none' ? '&driver_id=none' : ''}`);
-  }
+  const version = ++stopsVersion;
+  const route = driverId ? await api('GET', `/api/routes?driver_id=${driverId}&date=${date}&overdue=1`) : null;
+  const stops = route ? route.stops : await api('GET', `/api/stops?date=${date}&overdue=1${dv === 'none' ? '&driver_id=none' : ''}`);
+  if (version !== stopsVersion) return;
+  st.route = route;
+  st.stops = stops;
   $('optimize').disabled = $('openGmaps').disabled = !driverId;
   renderChips();
   renderRows();
@@ -193,6 +203,46 @@ function renderChips() {
   $('chips').querySelectorAll('.stat').forEach((el, i) => (el.style.animationDelay = `${i * 40}ms`));
 }
 
+function filterStops() {
+  const digits = value => String(value ?? '').normalize('NFKC')
+    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
+  const search = digits($('stopSearch').value).trim().toLowerCase();
+  const phoneSearch = /^[+() -]*\d[\d+() -]*$/.test(search) ? search.replace(/\D/g, '') : '';
+  const mode = $('stopFollowup').value;
+  return st.stops.filter(stop => {
+    const overdue = stop.status === 'pending' && stop.date < $('date').value;
+    const failed = stop.status === 'failed';
+    if (mode === 'followup' && !overdue && !failed) return false;
+    if (mode === 'overdue' && !overdue) return false;
+    if (mode === 'failed' && !failed) return false;
+    if (mode && !['followup', 'overdue', 'failed'].includes(mode) && (!failed || stop.fail_reason !== mode)) return false;
+    return !search || [stop.id, stop.external_ref, stop.customer_name, stop.phone].some(field =>
+      digits(field).toLowerCase().includes(search)) ||
+      (phoneSearch && digits(stop.phone).replace(/\D/g, '').includes(phoneSearch));
+  });
+}
+
+async function movePendingStop(id, step) {
+  const route = st.route;
+  if (changingOrder || !route || route.driver.id !== currentDriverId() || route.date !== $('date').value) return;
+  const previous = route.stops.filter(stop => stop.status === 'pending').map(stop => stop.id);
+  const index = previous.indexOf(id);
+  const next = index + step;
+  if (index < 0 || next < 0 || next >= previous.length) return;
+  const order = [...previous];
+  [order[next], order[index]] = [order[index], order[next]];
+  changingOrder = true;
+  renderRows();
+  try {
+    await api('PUT', '/api/routes/order', {
+      driver_id: route.driver.id, date: route.date, previous_order: previous, order, include_overdue: true,
+    });
+    await loadStops();
+  } catch (error) { toast(error.message, 4000); }
+  finally { changingOrder = false; renderRows(); }
+}
+
 function renderRows() {
   const typeBadge = (s) => `<span class="badge b-${s.type}">${icon(s.type === 'pickup' ? 'arrow-up' : 'arrow-down')} ${esc(t(s.type))}</span>`;
   const cashDetails = (s) => {
@@ -201,7 +251,17 @@ function renderRows() {
     return `<div class="muted">${esc(t('collected', { amount: fmtMoney(s.collected_amount) }))}</div>
       ${difference ? `<div class="bad">${esc(difference)}</div>` : ''}`;
   };
-  $('rows').innerHTML = st.stops.map((s, i) => `
+  const visible = filterStops();
+  const pendingIds = st.route && !$('stopSearch').value.trim() && !$('stopFollowup').value
+    ? st.route.stops.filter(stop => stop.status === 'pending').map(stop => stop.id) : [];
+  const reorderButtons = stop => {
+    const i = pendingIds.indexOf(stop.id);
+    if (i < 0 || pendingIds.length < 2) return '';
+    return [[-1, 'arrow-up', 'order_up', i === 0], [1, 'arrow-down', 'order_down', i === pendingIds.length - 1]]
+      .map(([step, symbol, label, edge]) => `<button class="small" data-move-stop="${stop.id}" data-step="${step}"
+        title="${esc(t(label))}" aria-label="${esc(t(label))}" ${edge || changingOrder ? 'disabled' : ''}>${icon(symbol)}</button>`).join('');
+  };
+  $('rows').innerHTML = visible.map((s, i) => `
     <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
       <td><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? (st.route ? '·' : i + 1))}</div></td>
       <td>${typeBadge(s)}${s.date < $('date').value ? `<div class="muted">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}</td>
@@ -212,12 +272,15 @@ function renderRows() {
       <td><span class="badge b-${s.status}">${esc(t(`st_${s.status}`))}</span>${s.fail_reason ? `<div class="muted">${esc(reasonLabel(s.fail_reason))}</div>` : ''}${s.proof_photo ? ` <a href="${esc(s.proof_photo)}" target="_blank" title="${esc(t('proof'))}">${icon('image')}</a>` : ''}</td>
       <td><select data-assign="${s.id}"><option value="">—</option>${st.drivers.filter((d) => d.active || d.id === s.driver_id).map((d) => `<option value="${d.id}" ${d.id === s.driver_id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>
       <td style="white-space:nowrap">
+        ${reorderButtons(s)}
+        ${s.status === 'failed' || (s.status === 'pending' && s.date < $('date').value)
+          ? `<button class="small" data-reschedule="${s.id}">${esc(t('reschedule'))}</button>` : ''}
         <button class="small" data-edit="${s.id}" title="${esc(t('edit'))}">${icon('pencil')}</button>
         ${s.status !== 'pending' ? `<button class="small" data-reset="${s.id}" title="${esc(t('reset'))}">${icon('undo-2')}</button>` : ''}
         <button class="small" data-history="${s.id}" title="${esc(t('history'))}" aria-label="${esc(t('history'))}">${icon('clock')}</button>
         <button class="small danger" data-delstop="${s.id}" title="${esc(t('delete'))}">${icon('trash-2')}</button>
       </td>
-    </tr>`).join('') || `<tr><td colspan="8" class="emptyrow"><div>${icon('package')}</div>${esc(t('empty_day'))}<br>${esc(t('empty_day_sub'))}</td></tr>`;
+    </tr>`).join('') || `<tr><td colspan="8" class="emptyrow"><div>${icon('package')}</div>${esc(t(st.stops.length ? 'no_matching_stops' : 'empty_day'))}${st.stops.length ? '' : '<br>' + esc(t('empty_day_sub'))}</td></tr>`;
 
   const R = $('rows');
   R.querySelectorAll('tr[data-id]').forEach((tr) => (tr.onclick = (e) => {
@@ -229,6 +292,12 @@ function renderRows() {
     toast(t('moved'));
     loadStops();
   }));
+  R.querySelectorAll('[data-move-stop]').forEach(button => {
+    button.onclick = () => movePendingStop(Number(button.dataset.moveStop), Number(button.dataset.step));
+  });
+  R.querySelectorAll('[data-reschedule]').forEach(button => {
+    button.onclick = () => openReschedule(st.stops.find(item => item.id === Number(button.dataset.reschedule)));
+  });
   R.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => openStopForm(st.stops.find((s) => s.id === Number(b.dataset.edit)))));
   R.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = async () => {
     const stop = st.stops.find(s => s.id === Number(b.dataset.reset));
@@ -244,6 +313,8 @@ function renderRows() {
       $('historyRows').innerHTML = history.map(item => {
         const cash = amount => amount == null ? '—' : fmtMoney(amount);
         const time = new Date(item.recorded_at).toLocaleString(LANG_INFO[LANG].locale);
+        if (item.from_date) return `<p><b>${esc(t('reschedule'))}</b> <bdi>${esc(item.from_date)} → ${esc(item.to_date)}</bdi>
+          ${item.reason ? `<br>${esc(reasonLabel(item.reason))}` : ''}<br><time class="muted">${esc(time)}</time></p>`;
         return `<p><b>${esc(t(`st_${item.before_status}`))} → ${esc(t(`st_${item.after_status}`))}</b>
           <br><bdi>${esc(cash(item.before_cash))} → ${esc(cash(item.after_cash))}</bdi>
           <br><time class="muted">${esc(time)}</time></p>`;
@@ -465,11 +536,12 @@ $('optimize').onclick = () => {
   $('routeStart').value = asCoords(route.start);
   $('routeEnd').value = asCoords(route.end);
   $('roundTrip').checked = !!route.end && asCoords(route.start) === asCoords(route.end);
-  $('routeEnd').disabled = $('roundTrip').checked;
+  $('endWarehouse').disabled = $('routeEnd').disabled = $('roundTrip').checked;
+  $('startWarehouse').value = $('endWarehouse').value = '';
   $('routeError').textContent = '';
   $('routeDlg').showModal();
 };
-$('roundTrip').onchange = () => { $('routeEnd').disabled = $('roundTrip').checked; };
+$('roundTrip').onchange = () => { $('endWarehouse').disabled = $('routeEnd').disabled = $('roundTrip').checked; };
 $('cancelRoute').onclick = () => $('routeDlg').close();
 routeForm.onsubmit = async (event) => {
   event.preventDefault();
@@ -516,13 +588,26 @@ async function boot(me) {
   $('login').classList.add('hidden');
   $('main').classList.remove('hidden');
   if (!map) initMap();
+  st.today = me.today;
   if (!$('date').value) $('date').value = me.today;
+  if (!$('cashDate').value) $('cashDate').value = me.today;
   await loadDrivers();
   await loadStops();
   clearInterval(refreshTimer);
-  refreshTimer = setInterval(() => { if (!document.querySelector('dialog[open]')) loadStops().catch(() => {}); }, 60000);
+  loadDispatchSettings().catch(error => toast(error.message));
+  loadCashAlerts().catch(() => {});
+  refreshTimer = setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    loadCashAlerts().catch(() => {});
+    if (document.querySelector('dialog[open]')) return;
+    if (!$('tab-stops').classList.contains('hidden')) loadStops().catch(() => {});
+    if (!$('tab-cash').classList.contains('hidden')) loadCashReport().catch(() => {});
+  }, 30000);
 }
 
+$('stopSearch').oninput = renderRows;
+$('stopFollowup').onchange = renderRows;
+initDispatch();
 renderStatic();
 if (st.key) api('GET', '/api/me').then(boot).catch(showLogin);
 else showLogin();

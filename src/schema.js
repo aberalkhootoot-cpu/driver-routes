@@ -82,6 +82,79 @@ const SCHEMA = [
     driver_id   INTEGER NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
+  `CREATE TABLE IF NOT EXISTS dispatch_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS warehouses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS cash_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    stop_id INTEGER NOT NULL,
+    driver_id INTEGER NOT NULL,
+    expected_cents INTEGER NOT NULL,
+    entered_cents INTEGER NOT NULL,
+    reported_at TEXT NOT NULL,
+    closed_at TEXT
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_cash_alert_open ON cash_alerts(stop_id, driver_id)
+    WHERE closed_at IS NULL`,
+  `CREATE TRIGGER IF NOT EXISTS close_cash_alert_on_delivery AFTER UPDATE OF status ON stops
+    WHEN NEW.status = 'done'
+    BEGIN
+      UPDATE cash_alerts SET closed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE stop_id = NEW.id AND closed_at IS NULL;
+    END`,
+  `CREATE TABLE IF NOT EXISTS cash_handovers (
+    id TEXT PRIMARY KEY,
+    driver_id INTEGER NOT NULL,
+    cents INTEGER NOT NULL CHECK (cents > 0),
+    received_by TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    date TEXT NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_cash_handovers_driver_date ON cash_handovers(driver_id, date)',
+  `CREATE TRIGGER IF NOT EXISTS record_legacy_cash_before_update BEFORE UPDATE OF collected_amount ON stops
+    WHEN OLD.collected_amount > 0 AND OLD.collected_amount IS NOT NEW.collected_amount
+      AND NOT EXISTS (SELECT 1 FROM stop_history h WHERE h.stop_id = OLD.id AND h.before_cash IS NOT h.after_cash)
+    BEGIN
+      INSERT INTO stop_history (stop_id, driver_id, before_status, after_status, before_cash, after_cash, recorded_at)
+      VALUES (OLD.id, OLD.driver_id, 'pending', OLD.status, NULL, OLD.collected_amount,
+        COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', OLD.completed_at), strftime('%Y-%m-%dT%H:%M:%fZ', OLD.updated_at)));
+    END`,
+  `CREATE VIEW IF NOT EXISTS dispatch_cash_activity AS
+    SELECT driver_id, recorded_at,
+      ROUND(COALESCE(after_cash, 0) * 100) - ROUND(COALESCE(before_cash, 0) * 100) AS cents
+    FROM stop_history WHERE before_cash IS NOT after_cash
+    UNION ALL
+    SELECT s.driver_id, COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', s.completed_at),
+      strftime('%Y-%m-%dT%H:%M:%fZ', s.updated_at)), ROUND(s.collected_amount * 100)
+    FROM stops s
+    WHERE s.collected_amount > 0 AND NOT EXISTS (
+      SELECT 1 FROM stop_history h WHERE h.stop_id = s.id AND h.before_cash IS NOT h.after_cash
+    )`,
+  `CREATE TABLE IF NOT EXISTS stop_reschedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    stop_id INTEGER NOT NULL,
+    from_date TEXT NOT NULL,
+    to_date TEXT NOT NULL,
+    previous_status TEXT NOT NULL,
+    reason TEXT,
+    recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_stop_reschedules_stop ON stop_reschedules(stop_id, id)',
+  `CREATE TRIGGER IF NOT EXISTS record_stop_reschedule AFTER UPDATE OF date, status ON stops
+    WHEN (OLD.date <> NEW.date OR OLD.status = 'failed') AND OLD.status IN ('pending', 'failed')
+      AND NEW.status = 'pending'
+    BEGIN
+      INSERT INTO stop_reschedules (stop_id, from_date, to_date, previous_status, reason)
+      VALUES (NEW.id, OLD.date, NEW.date, OLD.status, OLD.fail_reason);
+    END`,
+  'CREATE INDEX IF NOT EXISTS idx_stop_history_cash ON stop_history(recorded_at, driver_id) WHERE before_cash IS NOT after_cash',
 ];
 
 module.exports = { SCHEMA };

@@ -325,3 +325,99 @@ test('map geometry follows the saved stops and returns to the depot after the fi
   assert.equal(returned.body.map_path.length, 2);
   assert.deepEqual((await call('GET', geometryUrl, null, token)).body.lines, null);
 });
+
+test('dispatch reports a blocked collection, records partial handovers once, and closes the alert after delivery', { skip: !!EXTERNAL }, async () => {
+  const date = (await call('GET', '/api/me')).body.today;
+  const driver = (await call('POST', '/api/drivers', { name: 'Cash Dispatch Test', phone: '01001200002', pin: '1234' })).body;
+  const stop = (await call('POST', '/api/stops', {
+    customer_name: 'Cash order', external_ref: 'CASH-1750', lat: 25.1, lng: 55.3, cod_amount: 1750, date, driver_id: driver.id,
+  })).body;
+  const { token } = (await call('POST', '/api/driver/login', { phone: driver.phone, pin: '1234' }, '')).body;
+  const alerts = '/api/dispatch/cash-alerts';
+  const alert = `/api/driver/stops/${stop.id}/cash-alert`;
+  const done = `/api/driver/stops/${stop.id}/done`;
+  const report = '/api/dispatch/cash-report?date=' + date;
+  assert.equal((await call('POST', alert, { entered_amount: 1700 }, '')).status, 401);
+  assert.equal((await call('GET', alerts, null, token)).status, 401);
+  assert.equal((await call('POST', alert, { entered_amount: 1750 }, token)).status, 409);
+  assert.equal((await call('POST', alert, { entered_amount: 1700 }, token)).status, 204);
+  assert.equal((await call('POST', alert, { entered_amount: 1700 }, token)).status, 204);
+  const open = (await call('GET', alerts)).body.filter(row => row.stop_id === stop.id);
+  assert.equal(open.length, 1);
+  assert.equal(open[0].external_ref, 'CASH-1750');
+  assert.equal(open[0].expected_cents - open[0].entered_cents, 5000);
+  assert.equal((await call('POST', done, { collected_amount: 1700 }, token)).status, 409);
+  assert.equal((await call('GET', `/api/stops/${stop.id}`)).body.status, 'pending');
+
+  const makeHandover = amount => ({ amount, driver_id: driver.id, id: crypto.randomUUID(), received_by: 'Office cashier' });
+  const pay = '/api/dispatch/handovers';
+  assert.equal((await call('POST', pay, makeHandover(1))).status, 409);
+  assert.equal((await call('POST', done, { collected_amount: 1750 }, token)).status, 200);
+  assert.ok(!(await call('GET', alerts)).body.some(row => row.id === open[0].id));
+
+  const first = makeHandover(1200);
+  assert.equal((await call('POST', pay, first, token)).status, 401);
+  const attempts = await Promise.all([call('POST', pay, first), call('POST', pay, first)]);
+  assert.deepEqual(attempts.map(item => item.status).sort(), [200, 201]);
+  const remainder = await Promise.all([call('POST', pay, makeHandover(550)), call('POST', pay, makeHandover(550))]);
+  assert.deepEqual(remainder.map(item => item.status).sort(), [201, 409]);
+
+  const { status, body } = await call('GET', report);
+  assert.equal(status, 200, JSON.stringify(body));
+  const row = body.drivers.find(item => item.driver_id === driver.id);
+  assert.deepEqual([row.collected_cents, row.handed_cents, row.balance_cents], [175000, 175000, 0]);
+  assert.equal(body.handovers.filter(item => item.driver_id === driver.id && item.received_by === first.received_by).length, 2);
+});
+
+test('dispatch saves warehouse choices, validates live order snapshots and reopens a failed stop for a new date', { skip: !!EXTERNAL }, async () => {
+  const date = (await call('GET', '/api/me')).body.today;
+  const settings = '/api/dispatch/settings';
+  assert.equal((await call('PUT', '/api/dispatch/office-phone', { phone: 'invalid' })).status, 400);
+  const phone = '+971 4 000 0000';
+  const normalized = '+97140000000';
+  assert.equal((await call('PUT', '/api/dispatch/office-phone', { phone })).body.office_phone, normalized);
+  const warehouse = { name: 'Dubai test warehouse', lat: 25.2, lng: 55.3 };
+  const saved = await call('POST', '/api/dispatch/warehouses', warehouse);
+  assert.equal(saved.status, 201);
+  assert.equal((await call('POST', '/api/dispatch/warehouses', warehouse)).status, 409);
+  assert.deepEqual((await call('GET', settings)).body.warehouses, [saved.body]);
+
+  const driver = (await call('POST', '/api/drivers', { name: 'Manual Route Test', phone: '01001200003', pin: '1234' })).body;
+  const d = (await call('POST', '/api/driver/login', { phone: driver.phone, pin: '1234' }, '')).body;
+  assert.equal((await call('GET', '/api/driver/route', null, d.token)).body.office_phone, normalized);
+  const add = async fields => {
+    const res = await call('POST', '/api/stops', {
+      lat: 25.2, lng: 55.3, driver_id: driver.id, date, ...fields,
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id;
+  };
+  const yesterday = new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
+  const pickup = await add({ customer_name: 'Overdue pickup', type: 'pickup', date: yesterday });
+  const delivery = await add({ customer_name: 'Linked delivery', depends_on: pickup });
+  const independent = await add({ customer_name: 'Independent delivery' });
+  const original = [pickup, delivery, independent];
+  const orderUrl = '/api/routes/order';
+  const plan = { date, driver_id: driver.id, previous_order: original, include_overdue: true };
+  assert.equal((await call('PUT', orderUrl, { ...plan, order: [delivery, pickup, independent] })).status, 409);
+  const order = [independent, pickup, delivery];
+  const reordered = await call('PUT', orderUrl, { ...plan, order });
+  assert.equal(reordered.status, 200, JSON.stringify(reordered.body));
+  assert.deepEqual(reordered.body.stops.map(stop => stop.id), order);
+  assert.deepEqual(reordered.body.stops.map(stop => stop.seq), [1, 2, 3]);
+  assert.equal((await call('PUT', orderUrl, { ...plan, order: original })).status, 409);
+
+  await call('POST', `/api/driver/stops/${independent}/failed`, { reason: 'wrong_address' }, d.token);
+  const tomorrow = new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
+  const retry = `/api/stops/${independent}/reschedule`;
+  const change = { date: tomorrow, previous_date: date, previous_status: 'failed' };
+  const rescheduled = await call('POST', retry, change);
+  assert.equal(rescheduled.status, 200);
+  assert.equal(rescheduled.body.status, 'pending');
+  assert.equal(rescheduled.body.date, tomorrow);
+  assert.equal(rescheduled.body.fail_reason, null);
+  assert.equal(rescheduled.body.seq, null);
+  assert.equal((await call('POST', retry, change)).status, 409);
+  await call('DELETE', `/api/dispatch/warehouses/${saved.body.id}`);
+  assert.deepEqual((await call('GET', settings)).body.warehouses, []);
+});

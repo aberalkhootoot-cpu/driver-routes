@@ -219,7 +219,10 @@ html[lang="ur"] .opt { font-size: 15px; line-height: 1.9; }
 .cash-mismatch-values dt { font-size: 13px; font-weight: 700; }
 .cash-mismatch-values dd { margin: 0; font-size: 18px; font-weight: 900; overflow-wrap: anywhere; }
 .cash-mismatch-gap { margin: 0; padding: 0 14px 8px; font-size: 16px; font-weight: 900; }
-.cash-mismatch-office { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; border-top: 1px solid #fecaca; font-size: 17px; }
+.cash-mismatch-office { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; border-top: 1px solid #fecaca; font-size: 17px; flex-wrap: wrap; }
+.cash-mismatch-office .btn-soft { text-decoration: none; }
+.cash-mismatch-feedback { margin: 0 14px; font-size: 14px; }
+.cash-mismatch-feedback:empty { display: none; }
 .btn-ok:disabled { background: var(--line); color: var(--muted); box-shadow: none; cursor: default; }
 .btn-ok { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 16px; border-radius: 20px; font-size: 22px; font-weight: 900; color: #fff; background: linear-gradient(135deg, var(--green), var(--green2)); box-shadow: 0 10px 22px rgba(22,163,74,.35); }
 .btn-cancel { width: 100%; margin-top: 10px; padding: 12px; border-radius: 16px; background: #f1f5f9; font-size: 17px; font-weight: 700; }

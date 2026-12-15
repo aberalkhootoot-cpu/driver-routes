@@ -35,6 +35,14 @@
     .hidden { display: none !important; }
 
     header { background: var(--aber-ink); color: #fff; display: flex; align-items: center; gap: 8px; padding: 12px 20px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+    @media (max-width: 760px) { header { flex-wrap: wrap; } header h1 { flex-basis: 100%; } }
+    .dispatch-panel { margin: 14px 20px; padding: 16px; }
+    .dispatch-panel h2 { font-size: 18px; margin: 0 0 10px; }
+    .dispatch-panel .toolbar { padding: 0 0 12px; }
+    .dispatch-panel form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
+    .dispatch-panel form label { display: grid; gap: 4px; }
+    .dispatch-panel .tablewrap { overflow: auto; }
+    .dispatch-panel td { white-space: nowrap; }
     header::after { content: ""; position: absolute; width: 300px; height: 300px; border-radius: 50%; background: rgba(255,255,255,.08); left: -80px; top: -180px; }
     header h1 { font-size: 21px; margin: 0; flex: 1; font-weight: 900; }
     header .tab { background: transparent; color: rgba(255,255,255,.75); border: 0; position: relative; z-index: 1; }
@@ -160,6 +168,8 @@
       <h1><span data-ic="truck"></span> <span data-i18n="ops"></span></h1>
       <button class="tab on" data-tab="stops" data-ic="package"><span data-i18n="tab_stops"></span></button>
       <button class="tab" data-tab="drivers" data-ic="users"><span data-i18n="tab_drivers"></span></button>
+      <button class="tab" data-tab="cash" data-ic="banknote"><span data-i18n="tab_cash"></span></button>
+      <button class="tab" data-tab="settings" data-ic="settings"><span data-i18n="dispatch_settings"></span></button>
       <select id="langSel" class="langsel"></select>
       <button class="tab" id="logout" data-ic="log-out" data-i18n-title="logout"></button>
     </header>
@@ -175,6 +185,18 @@
         <button id="openGmaps" data-ic="map"><span data-i18n="open_gmaps"></span></button>
         <span class="sp"></span>
         <button id="reload" data-ic="refresh-cw" data-i18n-title="refresh"></button>
+      </div>
+      <div class="toolbar">
+        <input id="stopSearch" type="search" data-i18n-ph="stop_search" data-i18n-title="stop_search">
+        <select id="stopFollowup" data-i18n-title="followup">
+          <option value="" data-i18n="all_stops"></option>
+          <option value="followup" data-i18n="followup"></option>
+          <option value="overdue" data-i18n="overdue"></option>
+          <option value="failed" data-i18n="st_failed"></option>
+          <option value="wrong_address" data-i18n="r_wrong_address"></option>
+          <option value="no_answer" data-i18n="r_no_answer"></option>
+        </select>
+        <button type="button" id="showCashAlerts" class="danger hidden"></button>
       </div>
       <div class="stats" id="chips"></div>
       <div class="layout">
@@ -204,16 +226,79 @@
       </div>
       <p class="muted" id="driverHelp"></p>
     </section>
+    <section id="tab-cash" class="hidden">
+      <div class="panel dispatch-panel">
+        <h2 data-i18n="cash_alerts"></h2>
+        <div id="cashAlerts" class="tablewrap" aria-live="polite"></div>
+      </div>
+      <div class="panel dispatch-panel">
+        <h2 data-i18n="cash_shift"></h2>
+        <div class="toolbar">
+          <input id="cashDate" type="date" data-i18n-title="f_date">
+          <button id="downloadCash" disabled data-i18n="export_excel"></button>
+        </div>
+        <div id="cashReport" class="tablewrap"></div>
+        <div id="cashReceipts" class="tablewrap"></div>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="hidden">
+      <div class="panel dispatch-panel">
+        <h2 data-i18n="office_phone"></h2>
+        <form id="officeForm">
+          <label><span data-i18n="office_phone"></span><input name="phone" type="tel" dir="ltr"></label>
+          <button type="submit" data-i18n="save"></button>
+        </form>
+      </div>
+      <div class="panel dispatch-panel">
+        <h2 data-i18n="warehouses"></h2>
+        <form id="warehouseForm">
+          <label><span data-i18n="warehouse_name"></span><input name="warehouse" required maxlength="80"></label>
+          <label><span data-i18n="f_link"></span><input name="location" dir="ltr" required></label>
+          <button type="submit" data-i18n="save"></button>
+        </form>
+        <div id="warehouseRows" class="tablewrap"></div>
+      </div>
+    </section>
   </div>
+
+  <dialog id="rescheduleDlg">
+    <form id="rescheduleForm">
+      <h2 data-i18n="reschedule"></h2>
+      <p class="full muted" id="rescheduleName"></p>
+      <label class="full"><span data-i18n="f_date"></span><input name="date" type="date" required></label>
+      <div class="full bad" id="rescheduleError" role="status"></div>
+      <div class="actions">
+        <button type="button" id="cancelReschedule" data-i18n="cancel"></button>
+        <button type="submit" class="primary" data-i18n="save"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="handoverDlg">
+    <form id="handoverForm">
+      <h2 data-i18n="record_handover"></h2>
+      <p class="full muted" id="handoverHint"></p>
+      <label><span data-i18n="handover_amount"></span><input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label><span data-i18n="received_by"></span><input name="received_by" required maxlength="100"></label>
+      <div class="full bad" id="handoverError" role="status"></div>
+      <div class="actions">
+        <button type="button" id="cancelHandover" data-i18n="cancel"></button>
+        <button type="submit" class="primary" data-i18n="save"></button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="routeDlg">
     <form id="routeForm">
       <h2 data-i18n="optimize"></h2>
       <label class="full"><span data-i18n="route_start"></span>
         <input id="routeStart" required placeholder="https://maps.app.goo.gl/...">
+        <select id="startWarehouse" data-i18n-title="choose_warehouse"></select>
       </label>
       <label class="full"><span data-i18n="route_end"></span>
         <input id="routeEnd" required placeholder="https://maps.app.goo.gl/...">
+        <select id="endWarehouse" data-i18n-title="choose_warehouse"></select>
       </label>
       <label class="full" style="flex-direction:row;align-items:center"><input type="checkbox" id="roundTrip"><span data-i18n="round_trip"></span></label>
       <div class="full muted" id="routeError" role="status"></div>
@@ -288,6 +373,7 @@
   <script src="/vendor/maplibre/maplibre-gl.js"></script>
   <script src="/vendor/maplibre-leaflet/leaflet-maplibre-gl.js"></script>
   <script src="/route-map.js"></script>
+  <script src="/dispatch.js"></script>
   <script src="/admin.js"></script>
 </body>
 </html>

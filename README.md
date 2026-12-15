@@ -54,6 +54,12 @@ Paste any Google Maps link, short `maps.app.goo.gl` links included, and press **
 
 ---
 
+In **Settings**, save the office phone and warehouses by name. The route dialog can select a saved warehouse as either endpoint. The stop table can reorder pending stops for one driver and filter or reschedule stops that need follow-up.
+
+Use **Cash** to review mismatch reports and record the amount actually received from a driver with the recipient’s name. The daily report includes the cumulative balance carried from previous days and exports as an Excel-compatible CSV. The driver's amount must still match the order before confirmation.
+
+After a successful online load, the driver can reopen the latest route for the same local day and queue stop updates offline. Map tiles, fresh directions and reports to the office require a connection.
+
 ## How it works
 
 Each stop on the map is one **stop**:
@@ -313,6 +319,4 @@ wrangler.jsonc            Cloudflare settings
 - [ ] Separate logins for each operations user, instead of one shared key
 - [ ] Live driver location on the dashboard
 - [ ] Automatic WhatsApp message to the customer: "your driver is on the way"
-- [ ] End-of-shift cash report per driver
 - [ ] Automatic assignment across several drivers (VROOM)
-- [ ] Full offline mode that syncs when the connection returns
