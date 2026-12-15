@@ -15,7 +15,7 @@ const excelOrders = (() => {
     ['تحصيل', 'التحصيل', 'المبلغ', 'cod', 'cash', 'amount', 'cod amount'],
     ['القطع', 'الكمية', 'عدد الطرود', 'qty', 'quantity', 'packages'],
     ['ملاحظات السواق', 'driver notes', 'comments'],
-    ['رقم الشحنة', 'مرجع الطلب', 'order id', 'order number', 'reference', 'ref'],
+    ['رقم الشحنة', 'مرجع الطلب', 'order id', 'order number', 'order ref', 'reference', 'ref'],
   ];
 
   function normalize(text) {
