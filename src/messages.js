@@ -6,6 +6,8 @@
 const LANGS = ['ar', 'en', 'ur'];
 
 const MESSAGES = {
+  'مشاركة الموقع انتهت': { en: 'Location sharing has ended', ur: 'مقام شیئرنگ ختم ہو گئی ہے' },
+  'بيانات الموقع غير صالحة': { en: 'Invalid location data', ur: 'مقام کا ڈیٹا درست نہیں' },
   'رقم المكتب غلط': { en: 'Enter a valid office phone number', ur: 'دفتر کا درست فون نمبر درج کریں' },
   'اكتب اسم المخزن': { en: 'Enter a warehouse name', ur: 'گودام کا نام درج کریں' },
   'اسم المخزن مستخدم': { en: 'This warehouse name already exists', ur: 'یہ نام پہلے سے استعمال ہو رہا ہے' },

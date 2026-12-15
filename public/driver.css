@@ -260,3 +260,6 @@ html[lang="ur"] .opt { font-size: 15px; line-height: 1.9; }
 
 .outbox-notice { position: absolute; z-index: 610; inset-inline: 12px; top: calc(max(10px, env(safe-area-inset-top)) + 72px); padding: 8px 12px; border: 1px solid var(--aber-orange); border-radius: 12px; background: var(--aber-cream); color: var(--ink); font-size: 14px; }
 .outbox-notice button { margin-inline-start: 6px; text-decoration: underline; min-height: 40px; }
+
+.tb-btn.sharing { background: #d1fae5; color: #14532d; }
+.sharing-status { color: #174a3b; font-size: 11px; font-weight: 700; }

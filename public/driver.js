@@ -108,6 +108,7 @@ document.addEventListener('langchange', () => {
 
 function renderStatic() {
   applyI18n();
+  renderDriverTracking();
   langPills($('loginLangs'), (l) => setLang(l));
   $('logo').innerHTML = icon('truck');
   $('fiPhone').innerHTML = icon('smartphone');
@@ -145,6 +146,7 @@ async function doLogin() {
 }
 
 function logout() {
+  sendTrackingCommand('stop');
   routeLoadVersion++;
   const driverId = state.driver?.id;
   if (driverId) void driverOutbox.removeRoute(driverId).catch(() => {});
@@ -738,6 +740,7 @@ function start() {
 }
 
 // ================= boot =================
+initDriverTracking();
 renderStatic();
 $('loginBtn').onclick = doLogin;
 $('pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });

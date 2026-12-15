@@ -3,4 +3,8 @@
     <string name="app_name">میرے آرڈر</string>
     <string name="choose_photo">تصویر</string>
     <string name="no_app">اسے کھولنے کیلئے کوئی ایپ نہیں</string>
+    <string name="tracking_title">ڈرائیور کا مقام شیئر ہو رہا ہے</string>
+    <string name="tracking_notification">اسکرین بند ہونے پر بھی دفتر آپ کا مقام دیکھ سکتا ہے۔</string>
+    <string name="tracking_stop">شیئرنگ بند کریں</string>
+    <string name="tracking_app_name">عابر الخطوط GPS</string>
 </resources>

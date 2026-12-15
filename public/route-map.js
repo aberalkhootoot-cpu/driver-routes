@@ -50,6 +50,7 @@ function createRouteMap(container, { driver = false, sheetHeight = () => 0 } = {
   const outline = L.polyline([], { color: '#fff', weight: 8, opacity: 0.95, interactive: false }).addTo(map);
   const line = L.polyline([], { color: '#963f00', weight: 4, opacity: 0.9, interactive: false }).addTo(map);
   let location;
+  let livePins;
   let routeAttribution;
   let request;
 
@@ -130,6 +131,21 @@ function createRouteMap(container, { driver = false, sheetHeight = () => 0 } = {
         location = L.marker(point, { icon, interactive: false, zIndexOffset: -100 }).addTo(map);
       } else {
         location.setLatLng(point);
+      }
+    },
+    drawDriverLocations(locations) {
+      livePins ||= L.layerGroup().addTo(map);
+      livePins.clearLayers();
+      for (const item of locations) {
+        const label = document.createElement('span');
+        label.className = 'live-driver-pin' + (item.live ? ' live' : '');
+        label.textContent = item.label;
+        const tooltip = document.createElement('span');
+        tooltip.textContent = item.title;
+        L.marker(item.point, {
+          icon: L.divIcon({ className: '', html: label, iconSize: null, iconAnchor: [0, 30] }),
+          zIndexOffset: 1100,
+        }).bindTooltip(tooltip).addTo(livePins);
       }
     },
     resize: () => map.invalidateSize(),

@@ -398,6 +398,55 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
 
   drv.use('*', requireDriver);
 
+  function trackingId(body) {
+    const id = body.tracking_id;
+    if (typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
+      throw new HttpError(400, 'رقم العملية غلط');
+    }
+    return id;
+  }
+
+  drv.post('/tracking/start', async (c) => {
+    const { body } = await readInput(c);
+    const id = trackingId(body);
+    const driver = c.get('driver').id;
+    await db.run('INSERT OR IGNORE INTO driver_tracking_starts (id, driver_id, started_at) VALUES (?, ?, ?)', id, driver, Date.now());
+    const row = await db.get('SELECT tracking_id, stopped_at FROM driver_tracking WHERE driver_id = ?', driver);
+    if (row?.tracking_id !== id || row.stopped_at !== null) throw new HttpError(409, 'مشاركة الموقع انتهت');
+    return c.body(null, 204);
+  });
+
+  drv.post('/tracking/location', async (c) => {
+    const { body } = await readInput(c);
+    const id = trackingId(body);
+    const driver = c.get('driver').id;
+    const { lat, lng } = body;
+    const accuracy = body.accuracy ?? null;
+    if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180 ||
+        (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0)) ||
+        !Number.isSafeInteger(body.age_ms) || body.age_ms < 0 || body.age_ms > 60000) {
+      throw new HttpError(400, 'بيانات الموقع غير صالحة');
+    }
+    const now = Date.now();
+    const sampled = now - body.age_ms;
+    const updated = await db.run(`UPDATE driver_tracking SET lat=?, lng=?, accuracy=?, sampled_at=?, sample_tracking_id=?
+      WHERE driver_id=? AND tracking_id=? AND stopped_at IS NULL AND
+        (sample_tracking_id IS NOT tracking_id OR sampled_at < ?)`,
+    lat, lng, accuracy, sampled, id, driver, id, sampled);
+    if (!updated.changes) {
+      const row = await db.get('SELECT tracking_id, stopped_at FROM driver_tracking WHERE driver_id = ?', driver);
+      if (row?.tracking_id !== id || row.stopped_at !== null) throw new HttpError(409, 'مشاركة الموقع انتهت');
+    }
+    return c.body(null, 204);
+  });
+
+  drv.post('/tracking/stop', async (c) => {
+    const { body } = await readInput(c);
+    await db.run(`UPDATE driver_tracking SET stopped_at = ?
+      WHERE driver_id = ? AND tracking_id = ? AND stopped_at IS NULL`, Date.now(), c.get('driver').id, trackingId(body));
+    return c.body(null, 204);
+  });
+
   drv.get('/route', async (c) => {
     const d = c.get('driver');
     const date = c.req.query('date');
@@ -489,6 +538,14 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   // ---------------- admin / ops / external system ----------------
   const admin = new Hono();
   admin.use('*', requireAdmin);
+
+  admin.get('/dispatch/locations', async (c) => {
+    const drivers = await db.all(`SELECT d.id AS driver_id, d.name, t.started_at, t.stopped_at,
+      t.lat, t.lng, t.accuracy, t.sampled_at, t.sample_tracking_id IS t.tracking_id AND t.sampled_at IS NOT NULL AS current_fix
+      FROM drivers d LEFT JOIN driver_tracking t ON t.driver_id=d.id
+      WHERE d.active=1 ORDER BY d.name`);
+    return c.json({ now: Date.now(), drivers }, 200, { 'Cache-Control': 'private, no-store' });
+  });
 
   admin.get('/me', (c) => c.json({ ok: true, today: today(), currency: config.currency }));
 
