@@ -33,6 +33,13 @@
     input, select, textarea { border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; background: #fff; outline: none; transition: border .2s, box-shadow .2s; }
     input:focus, select:focus, textarea:focus { border-color: var(--brand2); box-shadow: 0 0 0 4px var(--aber-cream); }
     .hidden { display: none !important; }
+    .excel-drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+      min-height: 92px; padding: 14px; border: 2px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; }
+    .excel-drop.dragging { border-color: var(--brand2); background: var(--aber-cream); }
+    .excel-file-name { overflow-wrap: anywhere; }
+    #importPaste summary { cursor: pointer; font-weight: 700; }
+    #importPaste textarea { width: 100%; }
+    #importResult { max-height: 180px; overflow: auto; }
 
     header { background: var(--aber-ink); color: #fff; display: flex; align-items: center; gap: 8px; padding: 12px 20px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
     @media (max-width: 760px) { header { flex-wrap: wrap; } header h1 { flex-basis: 100%; } }
@@ -179,7 +186,7 @@
         <input type="date" id="date">
         <select id="driverFilter"></select>
         <button class="primary" id="newStop" data-ic="plus"><span data-i18n="new_stop"></span></button>
-        <button id="importBtn" data-ic="clipboard-paste"><span data-i18n="paste_excel"></span></button>
+        <button id="importBtn" data-ic="upload"><span data-i18n="import_excel"></span></button>
         <button class="plan" id="optimize" data-ic="route"><span data-i18n="optimize"></span></button>
         <button id="previewStop" disabled data-ic="map-pin"><span data-i18n="google_maps"></span></button>
         <button id="openGmaps" data-ic="map"><span data-i18n="open_gmaps"></span></button>
@@ -346,15 +353,30 @@
 
   <dialog id="importDlg">
     <form id="importForm" method="dialog">
-      <h2 data-i18n="imp_title"></h2>
+      <h2 data-i18n="import_excel"></h2>
+      <div class="full excel-drop" id="excelDrop">
+        <span data-i18n="excel_drop"></span>
+        <button type="button" id="pickExcel" data-i18n="excel_pick"></button>
+        <input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      </div>
+      <div class="full">
+        <span class="excel-file-name" id="excelName"></span>
+        <label id="excelSheetLabel" class="hidden"><span data-i18n="excel_sheet"></span> <select id="excelSheet"></select></label>
+        <span class="muted" id="excelSummary" role="status"></span>
+        <button class="small hidden" id="clearExcel" type="button" data-i18n="excel_clear"></button>
+      </div>
+      <div class="full"><button type="button" class="small" id="excelTemplate" data-i18n="excel_template"></button></div>
+      <details id="importPaste" class="full">
+      <summary data-i18n="paste_excel"></summary>
       <p class="full muted" style="margin:0"><span data-i18n="imp_help"></span><br>
         <code data-i18n="imp_cols" style="direction:inherit"></code><br>
         <span data-i18n="imp_note"></span></p>
       <textarea class="full" id="importText" rows="10" style="direction:ltr" placeholder="delivery&#9;Mohamed&#9;01000000000&#9;https://maps.app.goo.gl/...&#9;250&#9;2&#9;1st floor&#9;A-100"></textarea>
-      <div class="full" id="importResult"></div>
+      </details>
+      <div class="full" id="importResult" role="status"></div>
       <div class="actions">
         <button type="button" id="cancelImport"><span data-i18n="close"></span></button>
-        <button class="primary" id="doImport" value="import"><span data-i18n="upload"></span></button>
+        <button class="primary" id="doImport" value="import"><span data-i18n="excel_import_orders"></span></button>
       </div>
     </form>
   </dialog>
@@ -374,6 +396,7 @@
   <script src="/vendor/maplibre-leaflet/leaflet-maplibre-gl.js"></script>
   <script src="/route-map.js"></script>
   <script src="/dispatch.js"></script>
+  <script src="/import-dialog.js"></script>
   <script src="/admin.js"></script>
 </body>
 </html>

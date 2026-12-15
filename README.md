@@ -54,6 +54,8 @@ Paste any Google Maps link, short `maps.app.goo.gl` links included, and press **
 
 ---
 
+Use **Import Excel** to drag an `.xlsx` workbook into the dashboard or choose it from the file picker. Download the included template for column names and text formatting for phone and reference numbers. Select the worksheet if the workbook has multiple tabs. Up to 500 order rows can be imported at once for the driver and date selected in the dashboard. The import reports invalid spreadsheet row numbers and skips duplicates on retry. Pasting rows is still available in the same dialog.
+
 In **Settings**, save the office phone and warehouses by name. The route dialog can select a saved warehouse as either endpoint. The stop table can reorder pending stops for one driver and filter or reschedule stops that need follow-up.
 
 Use **Cash** to review mismatch reports and record the amount actually received from a driver with the recipient’s name. The daily report includes the cumulative balance carried from previous days and exports as an Excel-compatible CSV. The driver's amount must still match the order before confirmation.

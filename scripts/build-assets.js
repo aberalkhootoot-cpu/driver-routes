@@ -20,12 +20,13 @@ for (const [name, dir] of Object.entries(vendor)) {
     filter: (src) => !/\.(md|json|scss|map|mjs|ts)$/i.test(src) && !/LICENSE|README/i.test(path.basename(src)),
   });
 }
-const mapFiles = {
+const vendorFiles = {
+  'exceljs/exceljs.min.js': require.resolve('exceljs/dist/exceljs.min.js'),
   'maplibre/maplibre-gl.js': require.resolve('maplibre-gl/dist/maplibre-gl.js'),
   'maplibre/maplibre-gl.css': require.resolve('maplibre-gl/dist/maplibre-gl.css'),
   'maplibre-leaflet/leaflet-maplibre-gl.js': require.resolve('@maplibre/maplibre-gl-leaflet'),
 };
-for (const [file, source] of Object.entries(mapFiles)) {
+for (const [file, source] of Object.entries(vendorFiles)) {
   const target = path.join(out, 'vendor', file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(source, target);
