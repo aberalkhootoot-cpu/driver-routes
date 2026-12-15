@@ -6,6 +6,8 @@ const { createApp } = require('./app');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const MOUNTS = [
+  ['/vendor/maplibre/', path.dirname(require.resolve('maplibre-gl/dist/maplibre-gl.js')), 'public, max-age=2592000'],
+  ['/vendor/maplibre-leaflet/', path.dirname(require.resolve('@maplibre/maplibre-gl-leaflet')), 'public, max-age=2592000'],
   ['/vendor/leaflet/', path.dirname(require.resolve('leaflet/dist/leaflet.js')), 'public, max-age=2592000'],
   ['/vendor/urdu/', path.dirname(require.resolve('@fontsource/noto-nastaliq-urdu/400.css')), 'public, max-age=2592000'],
   ['/vendor/cairo/', path.dirname(require.resolve('@fontsource/cairo/400.css')), 'public, max-age=2592000'],

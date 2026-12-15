@@ -54,6 +54,7 @@ const I18N = {
     // ---- admin ----
     ops: 'Operations', enter_key: 'Enter access key', login: 'Log in',
     tab_stops: 'Stops', tab_drivers: 'Drivers',
+    route_origin: 'Starting point', route_approximate: 'Approximate route',
     route_start: 'Starting point (Maps link or coordinates)', route_end: 'Destination (Maps link or coordinates)', round_trip: 'Return to the starting point', destination: 'Final destination', leg: 'Route part {n}',
     google_maps: 'Google Maps preview',
     new_stop: 'New stop', paste_excel: 'Paste from Excel', optimize: 'Best route', open_gmaps: 'Open in Google Maps',
@@ -128,6 +129,7 @@ const I18N = {
     noted: 'اتسجل. اللي بعده 👍', total: 'الطلبات', back_to_list: 'رجوع',
     ops: 'لوحة الأوبريشن', enter_key: 'ادخل مفتاح الدخول', login: 'دخول',
     tab_stops: 'الطلبات', tab_drivers: 'السواقين',
+    route_origin: 'نقطة البداية', route_approximate: 'مسار تقريبي',
     route_start: 'نقطة البداية (لينك خرائط أو إحداثيات)', route_end: 'نقطة النهاية (لينك خرائط أو إحداثيات)', round_trip: 'الرجوع لنقطة البداية', destination: 'الوجهة النهائية', leg: 'جزء المسار {n}',
     google_maps: 'معاينة Google Maps',
     new_stop: 'طلب جديد', paste_excel: 'لصق من Excel', optimize: 'أحسن مسار', open_gmaps: 'افتح في جوجل ماب',
@@ -202,6 +204,7 @@ const I18N = {
     noted: 'محفوظ ہو گیا۔ اگلا آرڈر 👍', total: 'آرڈر', back_to_list: 'واپس',
     ops: 'آپریشن پینل', enter_key: 'رسائی کلید درج کریں', login: 'لاگ ان',
     tab_stops: 'آرڈر', tab_drivers: 'ڈرائیور',
+    route_origin: 'آغاز', route_approximate: 'تخمینی راستہ',
     route_start: 'آغاز (نقشے کا لنک یا کوآرڈینیٹس)', route_end: 'منزل (نقشے کا لنک یا کوآرڈینیٹس)', round_trip: 'واپس آغاز پر جائیں', destination: 'آخری منزل', leg: 'راستے کا حصہ {n}',
     google_maps: 'گوگل میپ کا پیش نظارہ',
     new_stop: 'نیا آرڈر', paste_excel: 'Excel سے پیسٹ', optimize: 'بہترین راستہ', open_gmaps: 'گوگل میپ میں کھولیں',

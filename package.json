@@ -18,8 +18,10 @@
     "@fontsource/noto-nastaliq-urdu": "^5.3.1",
     "@fontsource/readex-pro": "^5.3.1",
     "@hono/node-server": "^2.1.11",
+    "@maplibre/maplibre-gl-leaflet": "0.1.4",
     "hono": "^5.0.2",
-    "leaflet": "^1.9.4"
+    "leaflet": "^1.9.4",
+    "maplibre-gl": "5.24.2"
   },
   "engines": {
     "node": ">=22.13"

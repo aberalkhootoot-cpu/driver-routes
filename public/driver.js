@@ -148,6 +148,8 @@ function logout() {
   state.pendingActions = [];
   state.route = null;
   state.photos = {};
+  didFit = false;
+  if (map) drawMap();
   showLogin();
 }
 
@@ -185,16 +187,15 @@ function drawMap() {
       onSelect: () => { vibrate(15); select(s.id, false); },
     };
   });
-  const path = stops.filter(s => s.status === 'pending');
+  const route = state.route;
   const points = [];
-  if (state.route?.start) path.unshift(state.route.start);
-  if (state.route?.end) {
-    path.push(state.route.end);
-    points.push({ point: state.route.end, title: t('destination') });
-  }
-  map.draw({ markers, path, points });
-  if (!didFit && stops.length) {
-    map.fit([...stops, state.route.start, state.route.end].filter(Boolean));
+  if (route?.start) points.push({ point: route.start, title: t('route_origin') });
+  if (route?.end) points.push({ point: route.end, title: t('destination'), destination: true });
+  const loadRoadShape = route?.road_geometry_available &&
+    (signal => api('GET', '/api/driver/route/geometry', undefined, signal));
+  map.draw({ markers, points, path: route?.map_path || [], loadRoadShape });
+  if (!didFit && (stops.length || points.length)) {
+    map.fit([...stops, ...points.map(item => item.point)]);
     didFit = true;
   }
 }

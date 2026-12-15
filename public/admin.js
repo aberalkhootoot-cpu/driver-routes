@@ -9,8 +9,8 @@ const st = { key: localStorage.getItem('admin_key'), drivers: [], stops: [], rou
 let map, refreshTimer;
 let mapCheckVersion = 0;
 
-async function api(method, url, body) {
-  const opts = { method, headers: { ...langHeaders(), 'X-API-Key': st.key } };
+async function api(method, url, body, signal) {
+  const opts = { method, signal, headers: { ...langHeaders(), 'X-API-Key': st.key } };
   if (body instanceof FormData) opts.body = body;
   else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const res = await fetch(url, opts);
@@ -286,20 +286,15 @@ function drawMap(fit) {
       onSelect: () => selectStop(s.id),
     };
   });
+  const route = st.route;
   const points = [];
-  const path = [];
-  if (st.route) {
-    if (st.route.start) {
-      path.push(st.route.start);
-      points.push({ point: st.route.start, title: t('route_start') });
-    }
-    path.push(...st.stops.filter(stop => stop.status === 'pending'));
-    if (st.route.end) {
-      path.push(st.route.end);
-      points.push({ point: st.route.end, title: t('destination') });
-    }
-  }
-  map.draw({ markers, points, path });
+  if (route?.start) points.push({ point: route.start, title: t('route_origin') });
+  if (route?.end) points.push({ point: route.end, title: t('destination'), destination: true });
+  const loadRoadShape = route?.road_geometry_available && (signal => {
+    const query = new URLSearchParams({ driver_id: route.driver.id, date: route.date, overdue: '1' });
+    return api('GET', `/api/routes/geometry?${query}`, undefined, signal);
+  });
+  map.draw({ markers, points, path: route?.map_path || [], loadRoadShape });
   if (fit) map.fit([...st.stops, ...points.map(item => item.point)]);
 }
 

@@ -7,6 +7,7 @@ const { Hono } = require('hono');
 const { mapInput, resolveMapsLink } = require('./lib/maps-link');
 const { parseMoney } = require('./lib/money');
 const { optimizeRoute } = require('./lib/optimize');
+const { routeMapPath, createRoadGeometryLookup } = require('./lib/route-geometry');
 const { LANGS, translate, requestLang } = require('./messages');
 
 const STOP_TYPES = ['delivery', 'pickup'];
@@ -65,6 +66,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   const app = new Hono();
   const timezone = config.timezone || 'Asia/Dubai';
   const today = () => todayIn(timezone);
+  const roadGeometry = createRoadGeometryLookup(config.geoapifyRoutingKey, fetchImpl);
 
   // ---------------- helpers ----------------
   const driverById = (id) => db.get('SELECT * FROM drivers WHERE id = ?', id);
@@ -284,10 +286,18 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return {
       driver: d ? { id: d.id, name: d.name, phone: d.phone } : null,
       date, start, end,
+      map_path: routeMapPath(stops, start, end),
+      road_geometry_available: !!config.geoapifyRoutingKey,
       summary: summary(stops),
       google_maps_url: links[0] || null, google_maps_urls: links,
       stops,
     };
+  }
+
+  async function routeGeometry(c, driverId, date, includeOverdue) {
+    const { start, end } = await routePoints(driverId, date);
+    const stops = await routeStops(driverId, date, includeOverdue);
+    return c.json(await roadGeometry(routeMapPath(stops, start, end)), 200, { 'Cache-Control': 'private, no-store' });
   }
 
   function routePoint(value) {
@@ -349,9 +359,6 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   }
 
   // ---------------- public ----------------
-  app.get('/api/browser-map', (c) => c.json(
-    { googleMapsBrowserKey: config.googleMapsBrowserKey || '' }, 200, { 'Cache-Control': 'no-store' }
-  ));
   app.get('/api/health', async (c) => {
     await db.get('SELECT 1 FROM stop_history LIMIT 1');
     return c.json({ ok: true });
@@ -384,6 +391,11 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     const d = c.get('driver');
     const date = c.req.query('date');
     return c.json({ ...(await routePayload(d.id, date || today(), !date)), country_code: config.countryCode, currency: config.currency });
+  });
+
+  drv.get('/route/geometry', (c) => {
+    const date = c.req.query('date');
+    return routeGeometry(c, c.get('driver').id, date || today(), !date);
   });
 
   drv.post('/route/optimize', async (c) => {
@@ -625,6 +637,13 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     if (!(await driverById(driverId))) throw new HttpError(400, 'driver_id مطلوب');
     const date = c.req.query('date') || today();
     return c.json(await routePayload(driverId, date, c.req.query('overdue') === '1' && date === today()));
+  });
+
+  admin.get('/routes/geometry', async (c) => {
+    const driverId = Number(c.req.query('driver_id'));
+    if (!(await driverById(driverId))) throw new HttpError(400, 'driver_id مطلوب');
+    const date = c.req.query('date') || today();
+    return routeGeometry(c, driverId, date, c.req.query('overdue') === '1' && date === today());
   });
 
   admin.post('/routes/optimize', async (c) => {
