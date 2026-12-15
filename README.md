@@ -213,7 +213,8 @@ or `Authorization: Bearer <ADMIN_API_KEY>`. Errors look like `{ "error": "messag
 | `POST /api/stops/bulk` | `{ "stops": [ ... ] }`, up to 500. Returns `{ created, errors }` with errors per row |
 | `PATCH /api/stops/:id` | Change any field, the driver, or `status` |
 | `POST /api/stops/:id/photos` | Add photos (multipart `photos`) |
-| `DELETE /api/stops/:id` | Delete |
+| `DELETE /api/stops/:id` | Delete. Refused (409) if the stop has cash history or a linked stop |
+| `DELETE /api/stops/:id?force=1&confirm=:id` | Permanent delete: removes the stop and its cash record, so the amount leaves the driver's cash balance. `confirm` must repeat the stop id |
 | `POST /api/parse-link` | `{ "url" }` → `{ lat, lng, resolved_url }` |
 
 Example:

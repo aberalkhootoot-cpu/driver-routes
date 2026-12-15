@@ -17,7 +17,7 @@ async function api(method, url, body, signal) {
   const res = await fetch(url, opts);
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (res.status === 401) { showLogin(); throw new Error(data?.error || '401'); }
-  if (!res.ok) { const e = new Error(data?.error || 'Error'); e.data = data; throw e; }
+  if (!res.ok) { const e = new Error(data?.error || 'Error'); e.data = data; e.status = res.status; throw e; }
   return data;
 }
 
@@ -420,11 +420,26 @@ function renderRows() {
     } catch (e) { toast(e.message); }
   }));
   R.querySelectorAll('[data-delstop]').forEach((b) => (b.onclick = async () => {
+    const id = b.dataset.delstop;
     if (!confirm(t('del_stop_q'))) return;
     try {
-      await api('DELETE', `/api/stops/${b.dataset.delstop}`);
+      await api('DELETE', `/api/stops/${id}`);
       await loadStops();
-    } catch (e) { toast(e.message); }
+    } catch (e) {
+      if (e.status !== 409) { toast(e.message, 4000); return; }
+      // الطلب عليه تحصيل أو مربوط باستلام: حذف نهائي بعد كتابة رقم الطلب
+      const typed = prompt(t('force_del_q', { id }));
+      if (typed === null) return;
+      if (typed.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)) !== id) {
+        toast(t('force_del_wrong'), 4000);
+        return;
+      }
+      try {
+        await api('DELETE', `/api/stops/${id}?force=1&confirm=${id}`);
+        toast(t('force_del_done'), 4000);
+        await loadStops();
+      } catch (error) { toast(error.message, 4000); }
+    }
   }));
 }
 

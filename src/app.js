@@ -798,6 +798,20 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
 
   admin.delete('/stops/:id', async (c) => {
     const id = Number(c.req.param('id'));
+    if (c.req.query('force') === '1') {
+      // حذف نهائي: لازم رقم الطلب يتكتب للتأكيد. بيمسح الطلب وسجل تحصيله، فالمبلغ بيتشال من عهدة السواق.
+      if (c.req.query('confirm') !== String(id)) throw new HttpError(400, 'اكتب رقم الطلب للتأكيد');
+      if (!(await stopById(id))) return c.body(null, 204);
+      await db.batch([
+        ['UPDATE stops SET depends_on = NULL WHERE depends_on = ?', [id]],
+        ['DELETE FROM stop_history WHERE stop_id = ?', [id]],
+        ['DELETE FROM driver_stop_actions WHERE stop_id = ?', [id]],
+        ['DELETE FROM cash_alerts WHERE stop_id = ?', [id]],
+        ['DELETE FROM stop_reschedules WHERE stop_id = ?', [id]],
+        ['DELETE FROM stops WHERE id = ?', [id]],
+      ]);
+      return c.body(null, 204);
+    }
     const deleted = await db.run(`DELETE FROM stops WHERE id = ? AND COALESCE(collected_amount, 0) = 0
       AND NOT EXISTS (SELECT 1 FROM stop_history WHERE stop_id = ? AND (before_cash > 0 OR after_cash > 0))
       AND NOT EXISTS (SELECT 1 FROM stops WHERE depends_on = ?)`, id, id, id);

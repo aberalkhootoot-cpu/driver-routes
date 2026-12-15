@@ -281,6 +281,16 @@ test('shows overdue stops and protects linked handoff, cash history and resubmit
   assert.deepEqual(history.body.map(x => [x.before_status, x.after_status, x.before_cash, x.after_cash]),
     [['done', 'pending', 320, null], ['pending', 'done', null, 320]]);
   assert.equal((await call('DELETE', `/api/stops/${delivery.id}`)).status, 409);
+  assert.equal((await call('DELETE', `/api/stops/${pickup.id}`)).status, 409);
+
+  // حذف نهائي: لازم رقم الطلب الصح للتأكيد
+  assert.equal((await call('DELETE', `/api/stops/${delivery.id}?force=1`)).status, 400);
+  assert.equal((await call('DELETE', `/api/stops/${delivery.id}?force=1&confirm=${pickup.id}`)).status, 400);
+  assert.equal((await call('DELETE', `/api/stops/${delivery.id}?force=1&confirm=${delivery.id}`)).status, 204);
+  assert.deepEqual((await call('GET', `/api/stops/${delivery.id}/history`)).body, []);
+  assert.equal((await call('GET', `/api/stops?date=${yesterday}`)).body.some(s => s.id === delivery.id), false);
+  // الاستلام اتفك ربطه، فيتمسح عادي
+  assert.equal((await call('DELETE', `/api/stops/${pickup.id}`)).status, 204);
 });
 
 test('map geometry follows the saved stops and returns to the depot after the final delivery', { skip: !!EXTERNAL }, async () => {

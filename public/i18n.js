@@ -159,6 +159,7 @@ const I18N = {
     d_help: 'The driver opens {url} on their phone and logs in with mobile number and PIN. In Chrome: ⋮ → "Add to Home screen".',
     del_stop_q: 'Delete this stop?', moved: 'Moved', opt_osrm: 'Optimized by real roads (~{m} min)',
     opt_straight: 'Optimized (~{km} km straight line)', no_pending: 'No waiting stops', reset: 'Back to waiting',
+    force_del_q: "This stop has cash or a linked pickup, so a normal delete isn't allowed.\n\nPermanent delete removes the stop and its cash record. Its amount is taken off the driver's cash balance.\n\nType the stop number ({id}) to delete it permanently:", force_del_wrong: 'The number does not match. Nothing was deleted.', force_del_done: 'Stop deleted permanently',
     edit: 'Edit', delete: 'Delete', proof: 'Proof photo', refresh: 'Refresh',
   },
 
@@ -311,6 +312,7 @@ const I18N = {
     d_help: 'السواق يفتح {url} على موبايله ويدخل برقمه والكود. من كروم: ⋮ ← "إضافة إلى الشاشة الرئيسية".',
     del_stop_q: 'حذف الطلب؟', moved: 'اتنقل', opt_osrm: 'اترتب بالطرق الحقيقية (~{m} دقيقة)',
     opt_straight: 'اترتب (~{km} كم خط مستقيم)', no_pending: 'مفيش طلبات مستنية', reset: 'رجّعه مستني',
+    force_del_q: 'الطلب ده عليه تحصيل أو مربوط باستلام، فالحذف العادي مش مسموح.\n\nالحذف النهائي بيمسح الطلب وسجل التحصيل بتاعه، والمبلغ بيتشال من عهدة السواق.\n\nاكتب رقم الطلب ({id}) عشان تحذفه نهائيًا:', force_del_wrong: 'الرقم مش مطابق، ومفيش حاجة اتمسحت.', force_del_done: 'الطلب اتحذف نهائيًا',
     edit: 'تعديل', delete: 'حذف', proof: 'صورة الإثبات', refresh: 'تحديث',
   },
 
@@ -463,6 +465,7 @@ const I18N = {
     d_help: 'ڈرائیور اپنے فون پر {url} کھولے اور موبائل نمبر اور پن سے لاگ ان کرے۔ کروم میں: ⋮ ← "ہوم اسکرین پر شامل کریں"۔',
     del_stop_q: 'یہ آرڈر حذف کریں؟', moved: 'منتقل ہو گیا', opt_osrm: 'اصل سڑکوں سے ترتیب (~{m} منٹ)',
     opt_straight: 'ترتیب ہو گئی (~{km} کلومیٹر سیدھا)', no_pending: 'کوئی باقی آرڈر نہیں', reset: 'دوبارہ باقی کریں',
+    force_del_q: 'اس آرڈر پر وصولی ہے یا یہ پک اپ سے جڑا ہے، اس لیے عام حذف کی اجازت نہیں۔\n\nمستقل حذف آرڈر اور اس کی وصولی کا ریکارڈ مٹا دیتا ہے، اور رقم ڈرائیور کے نقد بیلنس سے نکل جاتی ہے۔\n\nمستقل حذف کے لیے آرڈر نمبر ({id}) لکھیں:', force_del_wrong: 'نمبر میل نہیں کھاتا، کچھ حذف نہیں ہوا۔', force_del_done: 'آرڈر مستقل طور پر حذف ہو گیا',
     edit: 'ترمیم', delete: 'حذف', proof: 'ثبوت کی تصویر', refresh: 'ریفریش',
   },
 };
