@@ -215,7 +215,7 @@ function initDispatch() {
   });
   $('warehouseRows').onclick = async event => {
     const button = event.target.closest('[data-delete-warehouse]');
-    if (!button || !confirm(t('remove_warehouse_q'))) return;
+    if (!button || !(await uiConfirm(t('remove_warehouse_q'), { danger: true, okText: t('delete') }))) return;
     try {
       await api('DELETE', `/api/dispatch/warehouses/${Number(button.dataset.deleteWarehouse)}`);
       await loadDispatchSettings();

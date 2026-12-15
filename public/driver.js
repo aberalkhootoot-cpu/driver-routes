@@ -370,7 +370,8 @@ function renderCard() {
     };
   }
   if (q('#slider')) bindSlider(q('#slider'), (resetSlider) => complete(s, resetSlider), () => {
-    if (s.has_cod || confirm(t('confirm_stop_q'))) complete(s);
+    if (s.has_cod) { complete(s); return; }
+    uiConfirm(t('confirm_stop_q')).then((yes) => { if (yes) complete(s); });
   });
   q('.card-content').scrollTop = previousScroll || 0;
 }
@@ -459,7 +460,7 @@ function renderOutbox() {
     button.onclick = async () => {
       try {
         if (discard) {
-          if (!confirm(t('discard_sync_q'))) return;
+          if (!(await uiConfirm(t('discard_sync_q'), { danger: true }))) return;
           await driverOutbox.remove(rejected.key);
         } else {
           await driverOutbox.update({ ...rejected, error: null });
@@ -667,10 +668,10 @@ function openFail(s) {
     input.click();
   };
   $('sheet').querySelectorAll('[data-r]').forEach((b) => {
-    b.onclick = () => {
+    b.onclick = async () => {
       let reason = b.dataset.r;
       if (reason === 'other') {
-        reason = prompt(t('type_reason'));
+        reason = (await uiPrompt(t('type_reason')))?.trim();
         if (!reason) return;
       }
       closeModal();
@@ -748,7 +749,7 @@ async function load(selectId) {
 
 async function optimizeFromHere() {
   if (!navigator.geolocation) { toast(t('gps_wait'), 3500); return; }
-  if (!confirm(t('reorder_q'))) return;
+  if (!(await uiConfirm(t('reorder_q')))) return;
   try {
     const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
       resolve, () => reject(new Error(t('gps_wait'))), { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
@@ -789,7 +790,7 @@ $('refresh').onclick = () => {
   load().then(() => { if (!state.offline) toast(t('updated')); }).catch((e) => toast(e.message));
 };
 $('langBtn').onclick = openLangSheet;
-$('hi').onclick = () => { if (confirm(t('logout_q'))) logout(); };
+$('hi').onclick = async () => { if (await uiConfirm(t('logout_q'), { okText: t('logout') })) logout(); };
 $('locate').onclick = optimizeFromHere;
 document.addEventListener('langchange', () => localStorage.setItem('lang_chosen', '1'));
 

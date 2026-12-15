@@ -163,7 +163,7 @@ function renderDrivers() {
     loadDrivers();
   }));
   R.querySelectorAll('[data-pin]').forEach((b) => (b.onclick = async () => {
-    const pin = prompt(t('d_new_pin'));
+    const pin = await uiPrompt(t('d_new_pin'), { inputMode: 'numeric', okText: t('save') });
     if (!pin) return;
     try { await api('PATCH', `/api/drivers/${b.dataset.pin}`, { pin }); toast(t('d_changed')); loadDrivers(); } catch (e) { toast(e.message); }
   }));
@@ -172,7 +172,7 @@ function renderDrivers() {
     loadDrivers();
   }));
   R.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
-    if (!confirm(t('d_del_q'))) return;
+    if (!(await uiConfirm(t('d_del_q'), { danger: true, okText: t('delete') }))) return;
     await api('DELETE', `/api/drivers/${b.dataset.del}`);
     loadDrivers().then(loadStops);
   }));
@@ -398,7 +398,7 @@ function renderRows() {
   });
   R.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = async () => {
     const stop = st.stops.find(s => s.id === Number(b.dataset.reset));
-    if (stop?.collected_amount > 0 && !confirm(t('cash_reset_q', { amount: fmtMoney(stop.collected_amount) }))) return;
+    if (stop?.collected_amount > 0 && !(await uiConfirm(t('cash_reset_q', { amount: fmtMoney(stop.collected_amount) }), { danger: true }))) return;
     try {
       await api('PATCH', `/api/stops/${b.dataset.reset}`, { status: 'pending' });
       await loadStops();
@@ -421,14 +421,14 @@ function renderRows() {
   }));
   R.querySelectorAll('[data-delstop]').forEach((b) => (b.onclick = async () => {
     const id = b.dataset.delstop;
-    if (!confirm(t('del_stop_q'))) return;
+    if (!(await uiConfirm(t('del_stop_q'), { danger: true, okText: t('delete') }))) return;
     try {
       await api('DELETE', `/api/stops/${id}`);
       await loadStops();
     } catch (e) {
       if (e.status !== 409) { toast(e.message, 4000); return; }
       // الطلب عليه تحصيل أو مربوط باستلام: حذف نهائي بعد كتابة رقم الطلب
-      const typed = prompt(t('force_del_q', { id }));
+      const typed = await uiPrompt(t('force_del_q', { id }), { danger: true, inputMode: 'numeric', placeholder: id, okText: t('delete') });
       if (typed === null) return;
       if (typed.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)) !== id) {
         toast(t('force_del_wrong'), 4000);

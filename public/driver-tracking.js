@@ -34,10 +34,10 @@ function initDriverTracking() {
     };
     sendTrackingCommand('status');
   });
-  $('shareLocation').onclick = () => {
+  $('shareLocation').onclick = async () => {
     if (!trackingPort) { toast(t('tracking_install'), 4500); return; }
     if (sharingActive()) { sendTrackingCommand('stop'); return; }
-    if (state.token && confirm(t('tracking_consent'))) sendTrackingCommand('start', { token: state.token });
+    if (state.token && await uiConfirm(t('tracking_consent'))) sendTrackingCommand('start', { token: state.token });
   };
   setInterval(() => { if (state.token && !document.hidden) sendTrackingCommand('status'); }, 4000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sendTrackingCommand('status'); });
