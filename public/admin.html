@@ -60,7 +60,16 @@
     .excel-preview small { font-size: 12px; color: var(--muted); }
 
     header { background: var(--aber-ink); color: #fff; display: flex; align-items: center; gap: 8px; padding: 12px 20px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
-    @media (max-width: 760px) { header { flex-wrap: wrap; } header h1 { flex-basis: 100%; } }
+    @media (max-width: 760px) {
+      /* one scrollable row instead of three wrapped rows */
+      header { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 10px 12px; gap: 6px; }
+      header::-webkit-scrollbar { display: none; }
+      #main header h1 { flex: none; font-size: 0; }
+      #main header h1 .ic { font-size: 22px; }
+      #main header .tab, #main header select { flex: none; white-space: nowrap; }
+      #tab-stops #stopSearch { min-width: 0; }
+      #tab-stops .stop-search #stopSearch { grid-column: 1 / -1; }
+    }
     .dispatch-panel { margin: 14px 20px; padding: 16px; }
     .dispatch-panel h2 { font-size: 18px; margin: 0 0 10px; }
     .dispatch-panel .toolbar { padding: 0 0 12px; }
@@ -192,7 +201,10 @@
     .stat { background: #fff; border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 12px; animation: rise .4s ease-out both; }
     .stat .icw { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; color: #fff; flex: none; }
     .stat b { display: block; font-size: 22px; font-weight: 900; line-height: 1.1; }
-    .stat span { color: var(--muted); font-size: 13px; font-weight: 700; }
+    .stat span { color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .stat .stat-sub { display: block; font-size: 12px; font-weight: 600; }
+    #stopSearch { min-width: 280px; }
+    button:disabled { opacity: .45; cursor: default; box-shadow: none; }
     .stat.wide { grid-column: span 2; }
     .stat .bar { height: 8px; background: #e2e8f0; border-radius: 9px; overflow: hidden; margin-top: 6px; }
     .stat .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cash2), var(--cash)); border-radius: 9px; transition: width .8s; }

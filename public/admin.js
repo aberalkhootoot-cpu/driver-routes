@@ -242,7 +242,7 @@ function renderChips() {
   const stat = (g, ic, val, lbl, extra = '', tail = '') =>
     `<div class="stat${extra}"><div class="icw ${g}">${icon(ic)}</div><div style="flex:1"><b class="n">${val}</b><span>${lbl}</span>${tail}</div></div>`;
   $('chips').innerHTML = [
-    stat('g-brand', 'list', s.length, `${esc(t('s_stops'))} · ${esc(t('s_finished', { p: pct }))}`),
+    stat('g-brand', 'list', s.length, esc(t('s_stops')), '', `<span class="stat-sub">${esc(t('s_finished', { p: pct }))}</span>`),
     stat('g-delivery', 'arrow-down', s.filter((x) => x.type === 'delivery').length, esc(t('s_deliveries'))),
     stat('g-pickup', 'arrow-up', s.filter((x) => x.type === 'pickup').length, esc(t('s_pickups'))),
     stat('g-done', 'check', done, esc(t('s_done'))),
@@ -314,7 +314,7 @@ function renderRows() {
   };
   $('rows').innerHTML = visible.map((s, i) => `
     <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
-      <td class="order-seq"><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? (st.route ? '·' : i + 1))}</div></td>
+      <td class="order-seq"><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq || i + 1)}</div></td>
       <td class="order-type">${typeBadge(s)}${s.date < $('date').value ? `<div class="muted">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}</td>
       <td class="order-who"><div class="who"><div class="ava" style="${avaStyle(s.customer_name)}">${esc(String(s.customer_name).trim().charAt(0))}</div><div><b>${esc(s.customer_name)}</b><div class="muted n" dir="ltr" style="text-align:start">${esc(s.phone || '')}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}</div></div></div></td>
       <td class="cash order-cash"><span class="muted mobile-stop-label">${esc(t('th_cash'))} </span>${s.cod_amount ? money(s.cod_amount) : '<span class="muted">—</span>'}

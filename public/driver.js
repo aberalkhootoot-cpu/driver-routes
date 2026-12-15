@@ -249,7 +249,7 @@ function renderCard() {
   const stopKey = String(s?.id || '');
   const sameStop = card.dataset.stopKey === stopKey;
   const previousScroll = sameStop ? card.querySelector('.card-content')?.scrollTop : 0;
-  const notesOpen = sameStop && card.querySelector('.stop-note')?.open;
+  const notesOpen = sameStop ? card.querySelector('.stop-note')?.open : true;
   card.dataset.stopKey = stopKey;
   if (!sameStop) animateCard();
 
