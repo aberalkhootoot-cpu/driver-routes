@@ -9,6 +9,7 @@ function initImportDialog() {
   const result = $('importResult');
   const drop = $('excelDrop');
   let importFile;
+  let target;
   let sheets = [];
   let reading = false;
   let importing = false;
@@ -36,9 +37,43 @@ function initImportDialog() {
     return sheets[Number(sheetPicker.value)];
   }
 
+  function selectedRows() {
+    if (importFile) {
+      const sheet = selectSheet();
+      return sheet && !sheet.error ? sheet.rows : [];
+    }
+    return parsePastedRows(paste.value);
+  }
+
+  function renderPreview() {
+    const rows = reading ? [] : selectedRows();
+    const limit = 5;
+    $('excelPreview').classList.toggle('hidden', !rows.length);
+    $('excelPreviewRows').innerHTML = rows.slice(0, limit).map(item => {
+      const number = `<span class="excel-row-no"><bdi>#${item.row}</bdi></span>`;
+      if (item.error) return `<li>${number}<span class="bad">${esc(t(item.error))}</span></li>`;
+      const stop = item.stop;
+      const amount = String(stop.cod_amount ?? '').trim() || '0';
+      const reference = [t(stop.type), stop.external_ref].filter(Boolean).map(value => `<bdi>${esc(value)}</bdi>`).join(' · ');
+      return `<li>${number}
+        <div><strong>${esc(stop.customer_name || '—')}</strong><br><small>${reference}</small></div>
+        <div class="excel-value"><small>${esc(t('th_cash'))}</small> <bdi>${esc(amount)} ${esc(CURRENCY)}</bdi></div>
+      </li>`;
+    }).join('');
+    $('excelPreviewMore').textContent = rows.length > limit ? t('excel_preview_more', { n: rows.length - limit }) : '';
+  }
+
+  function showTarget() {
+    const driverId = currentDriverId();
+    const date = $('date').value || st.today;
+    target = { driverId, date };
+    $('excelTargetDriver').textContent = driverId ? st.drivers.find(driver => driver.id === driverId)?.name || `#${driverId}` : t('unassigned');
+    $('excelTargetDate').textContent = date || '—';
+  }
+
   function updateInputState() {
     const sheet = selectSheet();
-    importButton.disabled = importing || reading || (importFile
+    importButton.disabled = importing || reading || !target?.date || (importFile
       ? !sheet || !!sheet.error || !sheet.rows.some(row => row.stop)
       : !paste.value.trim());
     $('excelSheetLabel').classList.toggle('hidden', sheets.length < 2);
@@ -48,6 +83,7 @@ function initImportDialog() {
     sheetPicker.disabled = importing;
     paste.disabled = importing || !!importFile;
     $('cancelImport').disabled = importing;
+    renderPreview();
   }
 
   function renderFile() {
@@ -144,14 +180,12 @@ function initImportDialog() {
     }));
   }
 
-  async function upload(rows) {
+  async function upload(rows, { date, driverId }) {
     let created = 0;
     let skipped = 0;
     let problem = '';
     const errors = rows.filter(row => row.error).map(row => ({ row: row.row, error: t(row.error) }));
     const valid = rows.filter(row => row.stop);
-    const date = $('date').value;
-    const driverId = currentDriverId();
     // Keep short Maps URL redirects within the per-request fetch budget.
     const batchSize = 6;
     for (let offset = 0; offset < valid.length; offset += batchSize) {
@@ -178,12 +212,14 @@ function initImportDialog() {
       paste.value = '';
       resetFile();
     }
+    result.scrollIntoView({ block: 'nearest' });
     if (created || problem) await loadStops().catch(error => toast(error.message));
   }
 
   $('importBtn').onclick = () => {
+    showTarget();
     renderResult({});
-    $('importPaste').open = false;
+    $('importPaste').open = !!paste.value.trim();
     updateInputState();
     dlg.showModal();
   };
@@ -223,14 +259,14 @@ function initImportDialog() {
   $('importForm').onsubmit = async event => {
     event.preventDefault();
     if (importButton.disabled) return;
-    const rows = importFile ? selectSheet()?.rows : parsePastedRows(paste.value);
+    const rows = selectedRows();
     if (!rows?.length || rows.length > 500) {
       renderResult({ problem: t(rows?.length > 500 ? 'excel_too_many_rows' : 'excel_empty_sheet') });
       return;
     }
     importing = true;
     updateInputState();
-    try { await upload(rows); }
+    try { await upload(rows, target); }
     catch (error) { renderResult({ problem: error.message }); }
     finally { importing = false; updateInputState(); }
   };

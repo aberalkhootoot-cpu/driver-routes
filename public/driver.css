@@ -228,9 +228,30 @@ html[lang="ur"] .opt { font-size: 15px; line-height: 1.9; }
 .cash-mismatch-values dt { font-size: 13px; font-weight: 700; }
 .cash-mismatch-values dd { margin: 0; font-size: 18px; font-weight: 900; overflow-wrap: anywhere; }
 .cash-mismatch-gap { margin: 0; padding: 0 14px 8px; font-size: 16px; font-weight: 900; }
-.cash-mismatch-office { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; border-top: 1px solid #fecaca; font-size: 17px; flex-wrap: wrap; }
-.cash-mismatch-office .btn-soft { text-decoration: none; }
-.cash-mismatch-feedback { margin: 0 14px; font-size: 14px; }
+.sheet.cash-sheet {
+  display: flex; flex-direction: column; overflow: hidden; padding: 0;
+  max-height: 94vh; max-height: 94dvh;
+}
+.cash-sheet::before { flex: none; margin: 8px auto 5px; }
+.cash-sheet-content {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px 12px;
+}
+.cash-sheet .amount { font-size: clamp(29px, 8vw, 38px); padding: 6px; }
+.cash-sheet-footer { flex: none; padding: 8px 16px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--aber-border); }
+.cash-mismatch-office, .cash-sheet-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.cash-mismatch-office:not([hidden]) { margin-bottom: 7px; }
+.cash-mismatch-office > *, .cash-sheet-buttons > * {
+  display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 44px;
+  margin: 0; padding: 6px; border-radius: 11px; font-size: clamp(13px, 4vw, 16px); font-weight: 800;
+  line-height: 1.55; text-align: center; text-decoration: none;
+}
+.cash-mismatch-office button, .cash-call { background: #fff1ef; color: #861b1b; border: 1px solid #fecaca; }
+.cash-mismatch-office button:disabled { opacity: .55; }
+.cash-contact-label { color: #861b1b; }
+.cash-sheet-buttons > :only-child, .cash-sheet-buttons .btn-cancel:has(+ [hidden]) { grid-column: 1 / -1; }
+.cash-sheet .cash-sheet-buttons > * { margin: 0; padding: 6px; border-radius: 11px; font-size: clamp(13px, 4vw, 16px); }
+.cash-sheet [hidden] { display: none !important; }
+.cash-mismatch-feedback { margin: 0 0 6px; font-size: 13px; }
 .cash-mismatch-feedback:empty { display: none; }
 .btn-ok:disabled { background: var(--line); color: var(--muted); box-shadow: none; cursor: default; }
 .btn-ok { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 16px; border-radius: 20px; font-size: 22px; font-weight: 900; color: #fff; background: linear-gradient(135deg, var(--green), var(--green2)); box-shadow: 0 10px 22px rgba(22,163,74,.35); }

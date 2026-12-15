@@ -9,6 +9,8 @@ const LANG_INFO = {
 
 const I18N = {
   en: {
+    excel_preview: "Order preview",
+    excel_preview_more: "{n} more rows",
     stop_notes: "Driver notes",
     confirm_stop_q: "Confirm this stop is complete?",
     stop_view: "Order views",
@@ -161,6 +163,8 @@ const I18N = {
   },
 
   ar: {
+    excel_preview: "معاينة الطلبات",
+    excel_preview_more: "و{n} صف تاني",
     stop_notes: "ملاحظات السواق",
     confirm_stop_q: "تأكد إن الطلب ده تم؟",
     stop_view: "طريقة عرض الطلبات",
@@ -311,6 +315,8 @@ const I18N = {
   },
 
   ur: {
+    excel_preview: "آرڈرز کا پیش منظر",
+    excel_preview_more: "مزید {n} قطاریں",
     stop_notes: "ڈرائیور کے نوٹس",
     confirm_stop_q: "تصدیق کریں کہ یہ آرڈر مکمل ہو گیا ہے؟",
     stop_view: "آرڈرز دکھانے کا طریقہ",
