@@ -32,7 +32,7 @@ function renderDriverLocations() {
     detail.textContent = summary;
     button.append(name, detail);
     if (hasPoint) {
-      button.onclick = () => map.focus(driver);
+      button.onclick = () => focusStopMap(driver);
       markers.push({ point: driver, live, label: driver.name, title: summary });
     } else button.disabled = true;
     buttons.push(button);

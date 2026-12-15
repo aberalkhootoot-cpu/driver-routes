@@ -71,6 +71,44 @@ $('key').onkeydown = (e) => e.key === 'Enter' && login();
 $('logout').onclick = () => { localStorage.removeItem('admin_key'); location.reload(); };
 
 // ---------------- tabs ----------------
+const mobileStopsView = matchMedia('(max-width: 760px)');
+let stopScope;
+let ordersScroll = 0;
+let needsMapFit = true;
+
+function stopsMapVisible() {
+  return !$('main').classList.contains('hidden') && !$('tab-stops').classList.contains('hidden') &&
+    (!mobileStopsView.matches || $('tab-stops').dataset.stopView === 'map');
+}
+
+function showStopsMap(point) {
+  if (!map || !stopsMapVisible()) return;
+  map.resize();
+  if (point) {
+    needsMapFit = false;
+    map.focus(point);
+  } else if (needsMapFit) drawMap(true);
+}
+
+function setStopsView(view, point) {
+  const section = $('tab-stops');
+  const changed = section.dataset.stopView !== view;
+  if (changed && view === 'map') ordersScroll = window.scrollY;
+  section.dataset.stopView = view;
+  document.querySelectorAll('[data-stop-view-choice]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.stopViewChoice === view));
+  });
+  if (view === 'map') {
+    showStopsMap(point);
+    if (changed) $('mapPanel').scrollIntoView({ block: 'nearest' });
+  } else if (changed) window.scrollTo({ top: ordersScroll });
+}
+
+function focusStopMap(point) {
+  if (mobileStopsView.matches) setStopsView('map', point);
+  else showStopsMap(point);
+}
+
 function showTab(name) {
   document.querySelectorAll('[data-tab]').forEach(button => {
     const active = button.dataset.tab === name;
@@ -78,7 +116,7 @@ function showTab(name) {
     $(`tab-${button.dataset.tab}`).classList.toggle('hidden', !active);
   });
   if (name === 'stops') {
-    setTimeout(() => map.resize(), 50);
+    showStopsMap();
     refreshDriverLocations();
   }
   if (name === 'cash') Promise.all([loadCashAlerts(), loadCashReport()]).catch(error => toast(error.message));
@@ -89,6 +127,10 @@ document.querySelectorAll('[data-tab]').forEach(button => {
   button.onclick = () => showTab(button.dataset.tab);
 });
 $('showCashAlerts').onclick = () => showTab('cash');
+document.querySelectorAll('[data-stop-view-choice]').forEach(button => {
+  button.onclick = () => setStopsView(button.dataset.stopViewChoice);
+});
+mobileStopsView.addEventListener('change', () => showStopsMap());
 
 // ---------------- drivers ----------------
 function fillDriverFilter() {
@@ -174,12 +216,18 @@ async function loadStops() {
   const route = driverId ? await api('GET', `/api/routes?driver_id=${driverId}&date=${date}&overdue=1`) : null;
   const stops = route ? route.stops : await api('GET', `/api/stops?date=${date}&overdue=1${dv === 'none' ? '&driver_id=none' : ''}`);
   if (version !== stopsVersion) return;
+  const scope = `${date}|${dv}`;
+  if (scope !== stopScope) {
+    stopScope = scope;
+    needsMapFit = true;
+    st.selected = null;
+  }
   st.route = route;
   st.stops = stops;
   $('optimize').disabled = $('openGmaps').disabled = !driverId;
   renderChips();
   renderRows();
-  drawMap(true);
+  drawMap(needsMapFit);
   $('previewStop').disabled = !st.stops.some(s => s.id === st.selected);
 }
 
@@ -266,15 +314,16 @@ function renderRows() {
   };
   $('rows').innerHTML = visible.map((s, i) => `
     <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
-      <td><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? (st.route ? '·' : i + 1))}</div></td>
-      <td>${typeBadge(s)}${s.date < $('date').value ? `<div class="muted">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}</td>
-      <td><div class="who"><div class="ava" style="${avaStyle(s.customer_name)}">${esc(String(s.customer_name).trim().charAt(0))}</div><div><b>${esc(s.customer_name)}</b><div class="muted n" dir="ltr" style="text-align:start">${esc(s.phone || '')}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}</div></div></div></td>
-      <td class="cash">${s.cod_amount ? money(s.cod_amount) : '<span class="muted">—</span>'}
+      <td class="order-seq"><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? (st.route ? '·' : i + 1))}</div></td>
+      <td class="order-type">${typeBadge(s)}${s.date < $('date').value ? `<div class="muted">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}</td>
+      <td class="order-who"><div class="who"><div class="ava" style="${avaStyle(s.customer_name)}">${esc(String(s.customer_name).trim().charAt(0))}</div><div><b>${esc(s.customer_name)}</b><div class="muted n" dir="ltr" style="text-align:start">${esc(s.phone || '')}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}</div></div></div></td>
+      <td class="cash order-cash"><span class="muted mobile-stop-label">${esc(t('th_cash'))} </span>${s.cod_amount ? money(s.cod_amount) : '<span class="muted">—</span>'}
         ${cashDetails(s)}</td>
-      <td class="n">${s.pieces}</td>
-      <td><span class="badge b-${s.status}">${esc(t(`st_${s.status}`))}</span>${s.fail_reason ? `<div class="muted">${esc(reasonLabel(s.fail_reason))}</div>` : ''}${s.proof_photo ? ` <a href="${esc(s.proof_photo)}" target="_blank" title="${esc(t('proof'))}">${icon('image')}</a>` : ''}</td>
-      <td><select data-assign="${s.id}"><option value="">—</option>${st.drivers.filter((d) => d.active || d.id === s.driver_id).map((d) => `<option value="${d.id}" ${d.id === s.driver_id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>
-      <td style="white-space:nowrap">
+      <td class="n order-pieces"><span class="muted mobile-stop-label">${esc(t('th_pieces'))} </span>${s.pieces}</td>
+      <td class="order-status"><span class="badge b-${s.status}">${esc(t(`st_${s.status}`))}</span>${s.fail_reason ? `<div class="muted">${esc(reasonLabel(s.fail_reason))}</div>` : ''}${s.proof_photo ? ` <a href="${esc(s.proof_photo)}" target="_blank" title="${esc(t('proof'))}">${icon('image')}</a>` : ''}</td>
+      <td class="order-driver"><span class="muted mobile-stop-label">${esc(t('th_driver'))}</span><select data-assign="${s.id}" aria-label="${esc(t('th_driver'))}"><option value="">—</option>${st.drivers.filter((d) => d.active || d.id === s.driver_id).map((d) => `<option value="${d.id}" ${d.id === s.driver_id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>
+      <td class="order-actions">
+        <button type="button" class="small mobile-stop-map" data-stop-map="${s.id}">${icon('map-pin')} ${esc(t('stop_map'))}</button>
         ${reorderButtons(s)}
         ${s.status === 'failed' || (s.status === 'pending' && s.date < $('date').value)
           ? `<button class="small" data-reschedule="${s.id}">${esc(t('reschedule'))}</button>` : ''}
@@ -290,6 +339,9 @@ function renderRows() {
     if (e.target.closest('button,select,a')) return;
     selectStop(Number(tr.dataset.id));
   }));
+  R.querySelectorAll('[data-stop-map]').forEach(button => {
+    button.onclick = () => selectStop(Number(button.dataset.stopMap), true);
+  });
   R.querySelectorAll('[data-assign]').forEach((sel) => (sel.onchange = async () => {
     await api('PATCH', `/api/stops/${sel.dataset.assign}`, { driver_id: sel.value ? Number(sel.value) : null });
     toast(t('moved'));
@@ -334,14 +386,14 @@ function renderRows() {
   }));
 }
 
-function selectStop(id) {
+function selectStop(id, revealMap = false) {
   st.selected = id;
-  $('previewStop').disabled = !st.stops.some(s => s.id === id);
+  const stop = st.stops.find(item => item.id === id);
+  $('previewStop').disabled = !stop;
   renderRows();
   drawMap(false);
-  const s = st.stops.find((x) => x.id === id);
-  if (s) map.focus(s);
-  document.querySelector(`tr[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+  if (stop && (revealMap || stopsMapVisible())) focusStopMap(stop);
+  document.querySelector(`tr[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 // ---------------- map ----------------
@@ -369,7 +421,10 @@ function drawMap(fit) {
     return api('GET', `/api/routes/geometry?${query}`, undefined, signal);
   });
   map.draw({ markers, points, path: route?.map_path || [], loadRoadShape });
-  if (fit) map.fit([...st.stops, ...points.map(item => item.point)]);
+  if (fit && stopsMapVisible() && (st.stops.length || points.length)) {
+    map.fit([...st.stops, ...points.map(item => item.point)]);
+    needsMapFit = false;
+  }
 }
 
 // ---------------- stop form ----------------
@@ -517,6 +572,7 @@ routeForm.onsubmit = async (event) => {
     const end = endText === startText ? start : await parse(endText, 'route_end');
     const r = await api('POST', '/api/routes/optimize', { driver_id: driverId, date, start, end, include_overdue: true });
     $('routeDlg').close();
+    needsMapFit = true;
     const o = r.optimization;
     toast(o.source === 'osrm' ? t('opt_osrm', { m: Math.round(o.cost / 60) }) : t('opt_straight', { km: o.cost.toFixed(1) }), 4000);
     await loadStops();
