@@ -246,7 +246,12 @@ function renderCard() {
   const card = $('card');
   const stops = state.route?.stops || [];
   const s = currentStop();
-  animateCard();
+  const stopKey = String(s?.id || '');
+  const sameStop = card.dataset.stopKey === stopKey;
+  const previousScroll = sameStop ? card.querySelector('.card-content')?.scrollTop : 0;
+  const notesOpen = sameStop && card.querySelector('.stop-note')?.open;
+  card.dataset.stopKey = stopKey;
+  if (!sameStop) animateCard();
 
   if (!stops.length) {
     if (state.offline && !state.route) {
@@ -297,16 +302,11 @@ function renderCard() {
     <div class="acts">
       <a class="act call ${s.phone ? '' : 'off'}" href="tel:${esc(s.phone)}"><span class="circ">${icon('phone')}</span>${esc(t('call'))}</a>
       <a class="act wa ${wa ? '' : 'off'}" href="https://wa.me/${wa}" target="${mapsExternalTarget()}" rel="noopener"><span class="circ">${icon('message-circle')}</span>${esc(t('whatsapp'))}</a>
-      <a class="act go" href="${esc(s.nav_url)}" target="${mapsExternalTarget()}" rel="noopener"><span class="circ">${icon('navigation')}</span>${esc(t('navigate'))}</a>
+      ${waiting ? '' : `<button class="act camera" type="button" id="camBtn">
+        <span class="circ">${photo ? `<img src="${URL.createObjectURL(photo)}" alt="">` : icon('camera')}</span>${esc(t('photo'))}
+      </button>`}
     </div>
-    <button type="button" class="map-link" id="previewMap">${icon('map-pin')} ${esc(t('google_maps'))}</button>
-    ${waiting ? '' : `<div class="complete">
-      <button class="cam ${photo ? 'has' : ''}" id="camBtn" data-i18n-title="photo">${photo ? `<img src="${URL.createObjectURL(photo)}" alt="">` : icon('camera')}</button>
-      <div class="slider" id="slider">
-        <div class="lbl"><span>${esc(t(type === 'pickup' ? 'slide_pickup' : 'slide_delivery'))}</span></div>
-        <div class="knob">${icon(rtl ? 'chevrons-left' : 'chevrons-right')}</div>
-      </div>
-    </div>`}`
+    <button type="button" class="map-link" id="previewMap">${icon('map-pin')} ${esc(t('google_maps'))}</button>`
     : `
     <div class="result ${s.status === 'done' ? 'ok' : 'bad'}">
       ${icon(s.status === 'done' ? 'circle-check' : 'circle-x')}
@@ -316,7 +316,19 @@ function renderCard() {
     </div>
     ${s.collected_amount > 0 ? '' : `<button class="undo" data-act="undo">${icon('undo-2')} ${esc(t('undo'))}</button>`}`;
 
+  const actions = pending ? `<div class="trip-actions">
+    <a class="trip-navigate" href="${esc(s.nav_url)}" target="${mapsExternalTarget()}" rel="noopener">
+      ${icon('navigation')}<span>${esc(t('navigate'))}</span>
+    </a>
+    ${waiting ? '' : `<div class="slider" id="slider">
+      <div class="lbl"><span>${esc(t(type === 'pickup' ? 'slide_pickup' : 'slide_delivery'))}</span></div>
+      <button type="button" class="knob" aria-label="${esc(t('confirm'))}">
+        ${icon(rtl ? 'chevrons-left' : 'chevrons-right')}
+      </button>
+    </div>`}
+  </div>` : '';
   card.innerHTML = `
+    <div class="card-content">
     <div class="c-top c-${type}">
       <div class="tbadge ${badgeCls}">${icon('package')}<span class="arr">${icon(type === 'pickup' ? 'arrow-up' : 'arrow-down')}</span></div>
       <div class="ttext"><div class="tt">${esc(t(type))}</div><div class="th">${esc(t(type === 'pickup' ? 'pickup_hint' : 'delivery_hint'))}</div></div>
@@ -326,7 +338,9 @@ function renderCard() {
     ${s.date < state.route.date ? `<div class="caddr">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}
     ${s.address ? `<div class="caddr">${icon('map-pin')} ${esc(s.address)}</div>` : ''}
     ${tiles}
-    ${s.notes ? `<div class="note">${icon('notebook-pen')}<span>${esc(s.notes)}</span></div>` : ''}
+    ${s.notes ? `<details class="stop-note" ${notesOpen ? 'open' : ''}>
+      <summary>${icon('notebook-pen')} ${esc(t('stop_notes'))}</summary><p>${esc(s.notes)}</p>
+    </details>` : ''}
     ${s.photos.length ? `<div class="photos">${s.photos.map((p) => `<img src="${esc(p)}" data-view="${esc(p)}" alt="">`).join('')}</div>` : ''}
     ${lower}
     <div class="bottom">
@@ -336,7 +350,9 @@ function renderCard() {
         <div class="dots">${stops.map((x) => `<i class="${x.id === s.id ? 'c' : x.status === 'done' ? 'd' : x.status === 'failed' ? 'f' : ''}"></i>`).join('')}</div>
         <button data-nav="next" ${idx === stops.length - 1 ? 'disabled' : ''} aria-label="next">${icon(rtl ? 'chevron-left' : 'chevron-right')}</button>
       </div>
-    </div>`;
+    </div>
+    </div>
+    ${actions}`;
 
   card.querySelectorAll('[data-view]').forEach((img) => (img.onclick = () => viewPhoto(img.dataset.view)));
   card.querySelector('[data-nav=prev]').onclick = () => stops[idx - 1] && select(stops[idx - 1].id);
@@ -353,11 +369,13 @@ function renderCard() {
       input.click();
     };
   }
-  if (q('#slider')) bindSlider(q('#slider'), (resetSlider) => complete(s, resetSlider));
-  card.scrollTop = 0;
+  if (q('#slider')) bindSlider(q('#slider'), (resetSlider) => complete(s, resetSlider), () => {
+    if (s.has_cod || confirm(t('confirm_stop_q'))) complete(s);
+  });
+  q('.card-content').scrollTop = previousScroll || 0;
 }
 
-function bindSlider(el, onDone) {
+function bindSlider(el, onDone, onKeyboard) {
   const knob = el.querySelector('.knob');
   const lbl = el.querySelector('.lbl');
   const rtl = LANG_INFO[LANG].dir === 'rtl';
@@ -370,7 +388,7 @@ function bindSlider(el, onDone) {
   const setPos = (p) => {
     pos = Math.max(0, Math.min(max, p));
     knob.style.transform = `translateX(${rtl ? -pos : pos}px)`;
-    lbl.style.opacity = String(1 - pos / max);
+    lbl.style.opacity = String(max > 0 ? 1 - pos / max : 1);
   };
   knob.addEventListener('pointerdown', (e) => {
     dragging = true; moved = false;
@@ -388,7 +406,7 @@ function bindSlider(el, onDone) {
   const end = (event) => {
     if (!dragging) return;
     dragging = false;
-    if (event.type === 'pointerup' && pos >= max * 0.8) {
+    if (event.type === 'pointerup' && max > 0 && pos >= max * 0.8) {
       setPos(max);
       vibrate(30);
       onDone(() => { knob.classList.add('back'); setPos(0); });
@@ -398,6 +416,7 @@ function bindSlider(el, onDone) {
       if (event.type === 'pointerup' && !moved) { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); }
     }
   };
+  knob.onclick = event => { if (event.detail === 0) onKeyboard(); };
   knob.addEventListener('pointerup', end);
   knob.addEventListener('pointercancel', end);
   lbl.addEventListener('click', () => { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); });
@@ -697,6 +716,8 @@ async function load(selectId) {
   }
   if (route.country_code) state.countryCode = route.country_code;
   setCurrency(route.currency);
+  const previousSelected = state.selectedId;
+  const firstFit = !didFit;
   const cur = route.stops.find((s) => s.id === state.selectedId);
   if (selectId) state.selectedId = selectId;
   else if (selectId === undefined && cur?.status === 'pending' && !state.pendingActions.some(action => action.stopId === cur.id && !action.error)) { /* keep */ }
@@ -705,7 +726,7 @@ async function load(selectId) {
   drawMap();
   renderCard();
   const s = currentStop();
-  if (s && didFit) panToStop(s);
+  if (s && (firstFit || s.id !== previousSelected)) panToStop(s);
 }
 
 async function optimizeFromHere() {

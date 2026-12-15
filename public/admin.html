@@ -58,6 +58,79 @@
 
     .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 20px 6px; }
     .toolbar .sp { flex: 1; }
+    .stop-route-tools { display: contents; }
+    .stop-view-switch, .mobile-stop-label, .mobile-stop-map { display: none; }
+    #ordersPanel .order-who > div { min-width: 0; }
+    #ordersPanel .order-who b { overflow-wrap: anywhere; }
+    #ordersPanel .order-actions { white-space: nowrap; }
+    @media (max-width: 760px) {
+      #tab-stops .toolbar { padding-inline: 12px; }
+      #tab-stops .stop-controls, #tab-stops .stop-search {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+      }
+      .stop-controls > *, .stop-search > * { min-width: 0; }
+      .stop-controls > :is(button, input, select), .stop-search > :is(button, input, select) { min-height: 44px; }
+      .stop-controls .sp, .stop-route-tools { display: none; }
+      #tab-stops[data-stop-view="map"] .stop-route-tools {
+        grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px;
+      }
+      .stop-route-tools button { min-height: 40px; padding-inline: 10px; font-size: 13px; }
+      .stop-view-switch {
+        position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 12px 0;
+        background: var(--aber-cream); border-radius: 12px; padding: 3px;
+      }
+      .stop-view-switch button { min-height: 42px; border: 0; background: transparent; color: var(--muted); }
+      .stop-view-switch button[aria-pressed="true"] { color: var(--aber-ink); background: #fff; box-shadow: 0 1px 4px #29282116; }
+      #tab-stops[data-stop-view="orders"] #mapPanel,
+      #tab-stops[data-stop-view="map"] :is(#ordersPanel, #chips, .stop-search) { display: none; }
+      #tab-stops #chips {
+        display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px 10px; scroll-snap-type: inline proximity;
+      }
+      #tab-stops .stat { flex: 0 0 auto; gap: 6px; padding: 6px 8px; border-radius: 12px; scroll-snap-align: start; }
+      #tab-stops .stat.wide { order: -1; }
+      #tab-stops .stat .icw { width: 30px; height: 30px; border-radius: 9px; font-size: 16px; }
+      #tab-stops .stat b { font-size: 16px; }
+      #tab-stops .stat span { font-size: 12px; }
+      #tab-stops .stat .bar { display: none; }
+      #tab-stops #driverLocations { padding-block: 6px; }
+      #tab-stops .layout { padding-inline: 12px; }
+      #mapPanel { isolation: isolate; }
+      #tab-stops #amap { height: clamp(330px, 58dvh, 600px) !important; min-height: 0; }
+      #tab-stops #ordersPanel { min-height: 0; max-height: none; overflow: visible; box-shadow: none; background: transparent; }
+      #ordersPanel table, #ordersPanel tbody, #ordersPanel td { display: block; }
+      #ordersPanel thead { display: none; }
+      #rows tr[data-id] {
+        display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start;
+        grid-template-areas: "seq who who" "type status cash" "pieces driver driver" "actions actions actions";
+        gap: 7px; padding: 10px; margin-bottom: 8px; background: #fff; border: 1px solid var(--line);
+        border-radius: 14px; box-shadow: 0 2px 8px #29282109; animation: none;
+      }
+      #rows tr.sel { border-color: var(--aber-orange); background: #fffaf1; }
+      #rows tr:is(:hover, .sel) td { background: transparent !important; box-shadow: none; }
+      #rows tr[data-id] td { padding: 0; border: 0; min-width: 0; }
+      #rows .order-seq { grid-area: seq; align-self: center; }
+      #rows .order-type { grid-area: type; }
+      #rows .order-who { grid-area: who; }
+      #rows .order-who .ava { display: none; }
+      #rows .order-who :is(b, .muted), #rows .order-status .muted {
+        white-space: normal; overflow-wrap: anywhere;
+      }
+      #rows .order-who [dir="ltr"] { direction: ltr; unicode-bidi: isolate; }
+      #rows .order-cash { grid-area: cash; text-align: end; }
+      #rows .order-cash .mobile-stop-label { display: block; line-height: 1.2; }
+      #rows .order-pieces { grid-area: pieces; align-self: center; }
+      #rows .order-status { grid-area: status; }
+      #rows .order-driver { grid-area: driver; display: flex; justify-content: end; align-items: center; gap: 6px; }
+      #rows .order-driver select { min-width: 0; max-width: 100%; min-height: 40px; }
+      #rows td.order-actions {
+        grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+        border-top: 1px solid var(--line); padding-top: 6px;
+      }
+      #rows .order-actions button { min-height: 44px; min-width: 42px; padding-inline: 8px; }
+      #rows .mobile-stop-label { display: inline; font-size: 11px; }
+      #rows .mobile-stop-map { display: inline-flex; align-items: center; gap: 4px; }
+      #rows tr:not([data-id]) { display: block; background: #fff; border-radius: 14px; padding: 12px; }
+    }
     #driverLocations { overflow-x: auto; flex-wrap: nowrap; padding-block: 6px; }
     .location-driver { flex: 0 0 auto; border-inline-start: 4px solid #64748b; text-align: start; }
     .location-driver.live { border-inline-start-color: #047857; }
@@ -188,19 +261,25 @@
       <button class="tab" id="logout" data-ic="log-out" data-i18n-title="logout"></button>
     </header>
 
-    <section id="tab-stops">
-      <div class="toolbar">
-        <input type="date" id="date">
-        <select id="driverFilter"></select>
+    <section id="tab-stops" data-stop-view="orders">
+      <div class="toolbar stop-controls">
+        <input type="date" id="date" data-i18n-title="f_date">
+        <select id="driverFilter" data-i18n-title="f_driver"></select>
         <button class="primary" id="newStop" data-ic="plus"><span data-i18n="new_stop"></span></button>
         <button id="importBtn" data-ic="upload"><span data-i18n="import_excel"></span></button>
+        <div class="stop-route-tools">
         <button class="plan" id="optimize" data-ic="route"><span data-i18n="optimize"></span></button>
         <button id="previewStop" disabled data-ic="map-pin"><span data-i18n="google_maps"></span></button>
         <button id="openGmaps" data-ic="map"><span data-i18n="open_gmaps"></span></button>
         <span class="sp"></span>
         <button id="reload" data-ic="refresh-cw" data-i18n-title="refresh"></button>
+        </div>
       </div>
-      <div class="toolbar">
+      <div class="stop-view-switch" role="group" data-i18n-title="stop_view">
+        <button type="button" data-stop-view-choice="orders" aria-controls="ordersPanel" aria-pressed="true" data-ic="list"><span data-i18n="tab_stops"></span></button>
+        <button type="button" data-stop-view-choice="map" aria-controls="mapPanel" aria-pressed="false" data-ic="map"><span data-i18n="stop_map"></span></button>
+      </div>
+      <div class="toolbar stop-search">
         <input id="stopSearch" type="search" data-i18n-ph="stop_search" data-i18n-title="stop_search">
         <select id="stopFollowup" data-i18n-title="followup">
           <option value="" data-i18n="all_stops"></option>
@@ -215,13 +294,13 @@
       <div class="toolbar hidden" id="driverLocations" data-i18n-title="tracking_locations"></div>
       <div class="stats" id="chips"></div>
       <div class="layout">
-        <div class="panel tablewrap">
+        <div class="panel tablewrap" id="ordersPanel">
           <table>
             <thead><tr><th>#</th><th data-i18n="th_type"></th><th data-i18n="th_customer"></th><th data-i18n="th_cash"></th><th data-i18n="th_pieces"></th><th data-i18n="th_status"></th><th data-i18n="th_driver"></th><th></th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>
-        <div class="panel"><div id="amap"></div></div>
+        <div class="panel" id="mapPanel"><div id="amap"></div></div>
       </div>
     </section>
 

@@ -9,6 +9,10 @@ const LANG_INFO = {
 
 const I18N = {
   en: {
+    stop_notes: "Driver notes",
+    confirm_stop_q: "Confirm this stop is complete?",
+    stop_view: "Order views",
+    stop_map: "Map",
     tracking_start: "Share location",
     tracking_stop: "Stop sharing",
     tracking_off: "Sharing off",
@@ -157,6 +161,10 @@ const I18N = {
   },
 
   ar: {
+    stop_notes: "ملاحظات السواق",
+    confirm_stop_q: "تأكد إن الطلب ده تم؟",
+    stop_view: "طريقة عرض الطلبات",
+    stop_map: "الخريطة",
     tracking_start: "مشاركة الموقع",
     tracking_stop: "إيقاف المشاركة",
     tracking_off: "المشاركة متوقفة",
@@ -303,6 +311,10 @@ const I18N = {
   },
 
   ur: {
+    stop_notes: "ڈرائیور کے نوٹس",
+    confirm_stop_q: "تصدیق کریں کہ یہ آرڈر مکمل ہو گیا ہے؟",
+    stop_view: "آرڈرز دکھانے کا طریقہ",
+    stop_map: "نقشہ",
     tracking_start: "مقام شیئر کریں",
     tracking_stop: "شیئرنگ بند کریں",
     tracking_off: "شیئرنگ بند ہے",
