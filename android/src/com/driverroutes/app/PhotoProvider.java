@@ -11,8 +11,6 @@ import java.io.FileNotFoundException;
 
 /** يدّي تطبيق الكاميرا مكان يحفظ فيه الصورة (من غير صلاحية تخزين). */
 public class PhotoProvider extends ContentProvider {
-    static final String AUTHORITY = "com.driverroutes.app.photos";
-
     static File dir(android.content.Context c) {
         File d = new File(c.getCacheDir(), "photos");
         d.mkdirs();

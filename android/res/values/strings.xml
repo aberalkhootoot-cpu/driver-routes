@@ -3,4 +3,8 @@
     <string name="app_name">My Orders</string>
     <string name="choose_photo">Photo</string>
     <string name="no_app">No app to open this</string>
+    <string name="tracking_title">Driver location is shared</string>
+    <string name="tracking_notification">The office can see your location, including when the screen is locked.</string>
+    <string name="tracking_stop">Stop sharing</string>
+    <string name="tracking_app_name">Driver Routes GPS</string>
 </resources>

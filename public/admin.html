@@ -58,6 +58,13 @@
 
     .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 20px 6px; }
     .toolbar .sp { flex: 1; }
+    #driverLocations { overflow-x: auto; flex-wrap: nowrap; padding-block: 6px; }
+    .location-driver { flex: 0 0 auto; border-inline-start: 4px solid #64748b; text-align: start; }
+    .location-driver.live { border-inline-start-color: #047857; }
+    .location-driver small { display: block; color: var(--muted); font-size: 11px; }
+    .live-driver-pin { border: 2px solid #fff; border-radius: 99px; background: #475569; color: #fff;
+      padding: 3px 8px; box-shadow: 0 2px 7px #0005; font-weight: 700; white-space: nowrap; }
+    .live-driver-pin.live { background: #047857; }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; padding: 10px 20px 14px; }
     .stat { background: #fff; border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 12px; animation: rise .4s ease-out both; }
     .stat .icw { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; color: #fff; flex: none; }
@@ -205,6 +212,7 @@
         </select>
         <button type="button" id="showCashAlerts" class="danger hidden"></button>
       </div>
+      <div class="toolbar hidden" id="driverLocations" data-i18n-title="tracking_locations"></div>
       <div class="stats" id="chips"></div>
       <div class="layout">
         <div class="panel tablewrap">
@@ -397,6 +405,7 @@
   <script src="/route-map.js"></script>
   <script src="/dispatch.js"></script>
   <script src="/import-dialog.js"></script>
+  <script src="/admin-tracking.js"></script>
   <script src="/admin.js"></script>
 </body>
 </html>

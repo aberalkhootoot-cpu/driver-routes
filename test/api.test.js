@@ -421,3 +421,42 @@ test('dispatch saves warehouse choices, validates live order snapshots and reope
   await call('DELETE', `/api/dispatch/warehouses/${saved.body.id}`);
   assert.deepEqual((await call('GET', settings)).body.warehouses, []);
 });
+
+test('live locations are private, expire on stop and reject superseded sharing sessions', { skip: !!EXTERNAL }, async () => {
+  const addDriver = async (name, phone) => {
+    const created = await call('POST', '/api/drivers', { name, phone, pin: '1234' });
+    const login = await call('POST', '/api/driver/login', { phone, pin: '1234' }, '');
+    return { id: created.body.id, token: login.body.token };
+  };
+  const driver = await addDriver('Location test A', '01001200004');
+  const other = await addDriver('Location test B', '01001200005');
+  const adminUrl = '/api/dispatch/locations';
+  const tracking = '/api/driver/tracking';
+  const trackingId = crypto.randomUUID();
+  const start = { tracking_id: trackingId };
+  const point = { ...start, lat: 25.2, lng: 55.27, age_ms: 1000, accuracy: 7 };
+  assert.equal((await call('GET', adminUrl, null, driver.token)).status, 401);
+  assert.equal((await call('POST', tracking + '/start', start, '')).status, 401);
+  assert.equal((await call('POST', tracking + '/start', start, driver.token)).status, 204);
+  assert.equal((await call('POST', tracking + '/location', point, other.token)).status, 409);
+  assert.equal((await call('POST', tracking + '/location', { ...point, lat: 250 }, driver.token)).status, 400);
+  assert.equal((await call('POST', tracking + '/location', { ...point, age_ms: 65000 }, driver.token)).status, 400);
+  assert.equal((await call('POST', tracking + '/location', point, driver.token)).status, 204);
+  assert.equal((await call('POST', tracking + '/location', { ...point, lat: 27, age_ms: 59000 }, driver.token)).status, 204);
+  const snapshot = (await call('GET', adminUrl)).body;
+  const row = snapshot.drivers.find(item => item.driver_id === driver.id);
+  assert.deepEqual([row.lat, row.lng, row.accuracy, row.stopped_at], [25.2, 55.27, 7, null]);
+  assert.ok(snapshot.now - row.sampled_at >= 1000);
+  assert.equal(row.current_fix, 1);
+  assert.ok(!JSON.stringify(snapshot).includes(trackingId));
+
+  const next = { tracking_id: crypto.randomUUID() };
+  assert.equal((await call('POST', tracking + '/start', next, driver.token)).status, 204);
+  assert.equal((await call('POST', tracking + '/start', start, driver.token)).status, 409);
+  assert.equal((await call('POST', tracking + '/location', point, driver.token)).status, 409);
+  await call('POST', tracking + '/stop', start, driver.token);
+  assert.equal((await call('POST', tracking + '/location', { ...point, ...next }, driver.token)).status, 204);
+  assert.equal((await call('POST', tracking + '/stop', next, driver.token)).status, 204);
+  assert.equal((await call('POST', tracking + '/location', { ...point, ...next }, driver.token)).status, 409);
+  assert.ok((await call('GET', adminUrl)).body.drivers.find(item => item.driver_id === driver.id).stopped_at);
+});

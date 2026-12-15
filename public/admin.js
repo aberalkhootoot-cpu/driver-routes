@@ -51,7 +51,7 @@ document.addEventListener('langchange', () => {
   renderStatic();
   if (!$('main').classList.contains('hidden')) {
     renderDrivers(); fillDriverFilter(); renderChips(); renderRows(); drawMap(false);
-    renderCashAlerts(); renderCashReport(); renderWarehouses();
+    renderCashAlerts(); renderCashReport(); renderWarehouses(); renderDriverLocations();
   }
 });
 
@@ -77,7 +77,10 @@ function showTab(name) {
     button.classList.toggle('on', active);
     $(`tab-${button.dataset.tab}`).classList.toggle('hidden', !active);
   });
-  if (name === 'stops') setTimeout(() => map.resize(), 50);
+  if (name === 'stops') {
+    setTimeout(() => map.resize(), 50);
+    refreshDriverLocations();
+  }
   if (name === 'cash') Promise.all([loadCashAlerts(), loadCashReport()]).catch(error => toast(error.message));
   if (name === 'settings') loadDispatchSettings().catch(error => toast(error.message));
 }
@@ -533,7 +536,10 @@ $('openGmaps').onclick = () => {
 $('newStop').onclick = () => openStopForm();
 $('reload').onclick = () => loadStops();
 $('date').onchange = loadStops;
-$('driverFilter').onchange = loadStops;
+$('driverFilter').onchange = () => {
+  renderDriverLocations();
+  loadStops();
+};
 
 // ---------------- boot ----------------
 async function boot(me) {
@@ -546,6 +552,9 @@ async function boot(me) {
   if (!$('cashDate').value) $('cashDate').value = me.today;
   await loadDrivers();
   await loadStops();
+  refreshDriverLocations();
+  clearInterval(boot.locationsTimer);
+  boot.locationsTimer = setInterval(refreshDriverLocations, 15000);
   clearInterval(refreshTimer);
   loadDispatchSettings().catch(error => toast(error.message));
   loadCashAlerts().catch(() => {});
@@ -562,6 +571,7 @@ $('stopSearch').oninput = renderRows;
 $('stopFollowup').onchange = renderRows;
 initDispatch();
 initImportDialog();
+document.addEventListener('visibilitychange', refreshDriverLocations);
 renderStatic();
 if (st.key) api('GET', '/api/me').then(boot).catch(showLogin);
 else showLogin();

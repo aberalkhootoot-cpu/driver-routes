@@ -272,9 +272,10 @@ Events: `stop.created` and `stop.status_changed`.
 
 - On first launch it asks for the server address, such as `https://orders.example.com`. The server must use HTTPS.
 - The design is loaded from the server, so design updates reach drivers without a new APK.
-- Build it without Android Studio:
+- Drivers use **Share location** to send their current position to the Operations dashboard during the trip. Android 6+ uses a foreground location service with an ongoing notification and a **Stop sharing** action. Start from the open driver app and grant location and notifications when prompted.
+- The Android service continues with the screen locked while the device allows location and networking. The dashboard marks the last fix as stale after 90 seconds or when sharing stops. A force-stop or reboot requires starting sharing again.
+- With Android SDK Platform 34, Android Build Tools, and JDK 17+ installed, build it without Android Studio:
   ```bash
-  sudo apt-get install android-sdk android-sdk-platform-23 dalvik-exchange openjdk-17-jdk
   ./android/build.sh
   ```
 - The first build creates a signing key in `android/keystore/`, which is not committed. **Keep it safe:** every update must be signed with the same key, or drivers have to uninstall and reinstall. To build with an existing key: `KEYSTORE=/path/release.jks KS_PASS=... ./android/build.sh`.

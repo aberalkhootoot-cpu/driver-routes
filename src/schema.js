@@ -155,6 +155,29 @@ const SCHEMA = [
       VALUES (NEW.id, OLD.date, NEW.date, OLD.status, OLD.fail_reason);
     END`,
   'CREATE INDEX IF NOT EXISTS idx_stop_history_cash ON stop_history(recorded_at, driver_id) WHERE before_cash IS NOT after_cash',
+  `CREATE TABLE IF NOT EXISTS driver_tracking (
+    driver_id INTEGER PRIMARY KEY REFERENCES drivers(id) ON DELETE CASCADE,
+    tracking_id TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    stopped_at INTEGER,
+    lat REAL,
+    lng REAL,
+    accuracy REAL,
+    sampled_at INTEGER,
+    sample_tracking_id TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS driver_tracking_starts (
+    id TEXT PRIMARY KEY,
+    driver_id INTEGER NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+    started_at INTEGER NOT NULL
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS start_driver_tracking AFTER INSERT ON driver_tracking_starts
+    BEGIN
+      INSERT INTO driver_tracking (driver_id, tracking_id, started_at)
+      VALUES (NEW.driver_id, NEW.id, NEW.started_at)
+      ON CONFLICT(driver_id) DO UPDATE SET tracking_id=excluded.tracking_id,
+        started_at=excluded.started_at, stopped_at=NULL;
+    END`,
 ];
 
 module.exports = { SCHEMA };

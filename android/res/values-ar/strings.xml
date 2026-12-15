@@ -3,4 +3,8 @@
     <string name="app_name">طلباتي</string>
     <string name="choose_photo">صورة</string>
     <string name="no_app">مفيش تطبيق يفتح ده</string>
+    <string name="tracking_title">موقع السواق قيد المشاركة</string>
+    <string name="tracking_notification">المكتب يقدر يشوف موقعك حتى لو الشاشة مقفولة.</string>
+    <string name="tracking_stop">إيقاف المشاركة</string>
+    <string name="tracking_app_name">عابر الخطوط GPS</string>
 </resources>
