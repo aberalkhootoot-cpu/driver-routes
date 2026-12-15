@@ -431,7 +431,13 @@ function select(id, pan = true) {
 }
 
 // ================= actions =================
-function openModal(html) { $('sheet').innerHTML = html; $('modal').classList.remove('hidden'); }
+function openModal(html, cash = false) {
+  const sheet = $('sheet');
+  sheet.classList.toggle('cash-sheet', cash);
+  sheet.innerHTML = html;
+  sheet.scrollTop = 0;
+  $('modal').classList.remove('hidden');
+}
 function closeModal() { $('modal').classList.add('hidden'); }
 $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') { closeModal(); closeModal.onClose?.(); } });
 
@@ -560,8 +566,9 @@ function complete(s, resetSlider) {
   closeModal.onClose = resetSlider;
   const officePhone = state.route?.office_phone || '';
   const callOffice = /^\+?\d{7,15}$/.test(officePhone)
-    ? `<a class="btn-soft" href="tel:${esc(officePhone)}">${icon('phone')} ${esc(t('cash_contact_office'))}</a>` : '';
+    ? `<a class="cash-call" href="tel:${esc(officePhone)}">${icon('phone')} ${esc(t('cash_contact_office'))}</a>` : '';
   openModal(`
+    <div class="cash-sheet-content">
     <h2>${icon('banknote')} ${esc(t('how_much'))}</h2>
     <p id="cashDue" class="cash-due">${esc(t('cash_due', { amount: fmtMoney(s.cod_amount) }))}</p>
     <input class="amount" type="number" id="amount" inputmode="decimal" required min="0" step="any" aria-label="${esc(t('how_much'))}" aria-describedby="cashDue cashMismatch">
@@ -572,18 +579,26 @@ function complete(s, resetSlider) {
         <div><dt>${esc(t('cash_entered_label'))}</dt><dd id="cashEntered"></dd></div>
       </dl>
       <p class="cash-mismatch-gap" id="cashGap"></p>
-      <div class="cash-mismatch-office">
-        ${callOffice || `<strong>${esc(t('cash_contact_office'))}</strong>`}
-        <button type="button" class="btn-soft" id="reportCash">${esc(t('report_to_office'))}</button>
+    </section>
+    </div>
+    <div class="cash-sheet-footer">
+      <div class="cash-mismatch-office" id="cashOffice" hidden>
+        ${callOffice || `<strong class="cash-contact-label">${esc(t('cash_contact_office'))}</strong>`}
+        <button type="button" id="reportCash">${esc(t('report_to_office'))}</button>
       </div>
       <p class="cash-mismatch-feedback" id="cashReportFeedback" role="status"></p>
-    </section>
-    <button class="btn-ok" id="ok" disabled>${icon('check')} ${esc(t('confirm'))}</button>
-    <button class="btn-cancel" id="cancel">${esc(t('back'))}</button>`);
+      <div class="cash-sheet-buttons">
+        <button class="btn-cancel" id="cancel">${esc(t('back'))}</button>
+        <button class="btn-ok" id="ok" disabled>${icon('check')} ${esc(t('confirm'))}</button>
+      </div>
+    </div>`, true);
   $('cancel').onclick = () => { closeModal(); resetSlider?.(); };
   const amount = $('amount');
   const confirmAmount = $('ok');
   const warning = $('cashMismatch');
+  const office = $('cashOffice');
+  const entered = $('cashEntered');
+  const gap = $('cashGap');
   const due = $('cashDue');
   const report = $('reportCash');
   const feedback = $('cashReportFeedback');
@@ -593,10 +608,12 @@ function complete(s, resetSlider) {
     const valid = amount.validity.valid;
     const difference = valid ? cashGapText(s.cod_amount, amount.valueAsNumber) : '';
     if (difference) {
-      $('cashEntered').textContent = fmtMoney(amount.valueAsNumber);
-      $('cashGap').textContent = difference;
+      entered.textContent = fmtMoney(amount.valueAsNumber);
+      gap.textContent = difference;
     }
-    warning.hidden = !difference;
+    warning.hidden = office.hidden = !difference;
+    confirmAmount.hidden = !!difference;
+    if (!difference) feedback.textContent = '';
     due.hidden = !!difference;
     amount.setAttribute('aria-describedby', difference ? 'cashMismatch' : 'cashDue');
     amount.setAttribute('aria-invalid', String(!!difference));
@@ -617,9 +634,9 @@ function complete(s, resetSlider) {
       await api('POST', `/api/driver/stops/${s.id}/cash-alert`, { entered_amount: reported },
         AbortSignal.timeout(10000));
       sentAmount = reported;
-      feedback.textContent = t('office_reported');
+      if (amount.value === reported) feedback.textContent = t('office_reported');
     } catch (error) {
-      feedback.textContent = error.status ? error.message : t('office_report_failed');
+      if (amount.value === reported) feedback.textContent = error.status ? error.message : t('office_report_failed');
     } finally {
       sending = false;
       checkAmount();

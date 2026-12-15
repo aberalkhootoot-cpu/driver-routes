@@ -4,24 +4,29 @@ const dispatch = { warehouses: [], alerts: [], report: null, reportVersion: 0 };
 const fmtCents = cents => fmtMoney(cents / 100);
 const dispatchDriver = (name, id) => name || `#${id}`;
 
+function cashCell(key, value, className = '') {
+  return `<td class="${className}">${key ? `<span class="cash-cell-label">${esc(t(key))}</span><div class="cash-cell-value">${value}</div>` : value}</td>`;
+}
+
 function renderCashAlerts() {
   const button = $('showCashAlerts');
   button.classList.toggle('hidden', !dispatch.alerts.length);
   button.textContent = t('cash_alert_count', { n: dispatch.alerts.length });
   const area = $('cashAlerts');
   const rows = dispatch.alerts.map(alert => `<tr>
-    <td><button type="button" class="small" data-alert-stop="${alert.stop_id}">${esc(alert.external_ref || '#' + alert.stop_id)}</button> ${esc(alert.customer_name || '')}</td>
-    <td>${esc(dispatchDriver(alert.driver_name, alert.driver_id))}</td>
-    <td>${esc(fmtCents(alert.expected_cents))}</td><td>${esc(fmtCents(alert.entered_cents))}</td>
-    <td>${esc(fmtCents(alert.entered_cents - alert.expected_cents))}</td>
-    <td><button class="small" type="button" data-alert-close="${alert.id}">${esc(t('reviewed'))}</button></td>
+    ${cashCell('order_number', `<button type="button" class="small" data-alert-stop="${alert.stop_id}">${esc(alert.external_ref || '#' + alert.stop_id)}</button> ${esc(alert.customer_name || '')}`)}
+    ${cashCell('f_driver', esc(dispatchDriver(alert.driver_name, alert.driver_id)))}
+    ${cashCell('cash_expected_label', esc(fmtCents(alert.expected_cents)))}
+    ${cashCell('cash_entered_label', esc(fmtCents(alert.entered_cents)))}
+    ${cashCell('cash_difference', `<bdi class="bad">${esc(fmtCents(alert.entered_cents - alert.expected_cents))}</bdi>`)}
+    ${cashCell('', `<button class="small" type="button" data-alert-close="${alert.id}">${esc(t('reviewed'))}</button>`, 'cash-action')}
   </tr>`).join('');
-  area.innerHTML = rows ? dispatchTable(['order_number', 'f_driver', 'cash_expected_label', 'cash_entered_label', 'cash_difference', ''], rows)
+  area.innerHTML = rows ? dispatchTable(['order_number', 'f_driver', 'cash_expected_label', 'cash_entered_label', 'cash_difference', ''], rows, true)
     : `<p class="muted">${esc(t('cash_no_alerts'))}</p>`;
 }
 
-function dispatchTable(headings, rows) {
-  return `<table><thead><tr>${headings.map(key => `<th>${key ? esc(t(key)) : ''}</th>`).join('')}</tr></thead>
+function dispatchTable(headings, rows, cash = false) {
+  return `<table${cash ? ' class="cash-table"' : ''}><thead><tr>${headings.map(key => `<th>${key ? esc(t(key)) : ''}</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table>`;
 }
 
@@ -42,16 +47,20 @@ function renderCashReport() {
     return;
   }
   const rows = report.drivers.map(row => `<tr>
-    <td>${esc(dispatchDriver(row.name, row.driver_id))}</td>
-    <td>${esc(fmtCents(row.collected_cents))}</td><td>${esc(fmtCents(row.handed_cents))}</td>
-    <td>${esc(fmtCents(row.balance_cents))}</td>
-    <td>${report.date === st.today && row.balance_cents > 0 ? `<button type="button" class="small" data-handover="${row.driver_id}">${esc(t('record_handover'))}</button>` : ''}</td>
+    ${cashCell('f_driver', esc(dispatchDriver(row.name, row.driver_id)))}
+    ${cashCell('cash_shift_collected', esc(fmtCents(row.collected_cents)))}
+    ${cashCell('cash_handed', esc(fmtCents(row.handed_cents)))}
+    ${cashCell('cash_balance', `<strong>${esc(fmtCents(row.balance_cents))}</strong>`)}
+    ${cashCell('', report.date === st.today && row.balance_cents > 0 ? `<button type="button" class="small" data-handover="${row.driver_id}">${esc(t('record_handover'))}</button>` : '', 'cash-action')}
   </tr>`).join('');
-  const receipts = report.handovers.map(row => `<tr><td>${esc(dispatchDriver(row.name, row.driver_id))}</td>
-    <td>${esc(row.received_by)}</td><td>${esc(fmtCents(row.cents))}</td>
-    <td>${esc(new Date(row.received_at).toLocaleString(LANG_INFO[LANG].locale))}</td></tr>`).join('');
-  $('cashReport').innerHTML = dispatchTable([...cashColumns, ''], rows);
-  $('cashReceipts').innerHTML = receipts ? dispatchTable(receiptColumns, receipts) : '';
+  const receipts = report.handovers.map(row => `<tr>
+    ${cashCell('f_driver', esc(dispatchDriver(row.name, row.driver_id)))}
+    ${cashCell('received_by', esc(row.received_by))}
+    ${cashCell('handover_amount', esc(fmtCents(row.cents)))}
+    ${cashCell('received_at', esc(new Date(row.received_at).toLocaleString(LANG_INFO[LANG].locale)))}
+  </tr>`).join('');
+  $('cashReport').innerHTML = dispatchTable([...cashColumns, ''], rows, true);
+  $('cashReceipts').innerHTML = receipts ? dispatchTable(receiptColumns, receipts, true) : '';
 }
 
 async function loadCashReport() {
