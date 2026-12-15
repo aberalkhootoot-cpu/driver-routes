@@ -15,6 +15,7 @@ const RUN = Date.now().toString().slice(-7);
 let server;
 let base;
 const hooks = [];
+const geometryRequests = [];
 
 test.before(async () => {
   if (EXTERNAL) { base = EXTERNAL.replace(/\/$/, ''); return; }
@@ -25,9 +26,22 @@ test.before(async () => {
     countryCode: '20',
     timezone: 'Africa/Cairo',
     webhookUrl: 'http://hook.test/x',
+    geoapifyRoutingKey: 'test-routing-key',
   };
   const fetchImpl = async (url, opts) => {
     if (url === config.webhookUrl) { hooks.push(JSON.parse(opts.body)); return new Response('ok'); }
+    const request = new URL(url);
+    if (request.hostname === 'api.geoapify.com' && request.pathname === '/v1/routing') {
+      geometryRequests.push(request);
+      const path = request.searchParams.get('waypoints').split('|');
+      if (path.length === 2) return new Response(null, { status: 429 });
+      const coordinates = path.slice(1).map((point, i) => {
+        const [lat, lng] = point.split(',').map(Number);
+        const [fromLat, fromLng] = path[i].split(',').map(Number);
+        return [[fromLng, fromLat], [lng, fromLat], [lng, lat]];
+      });
+      return Response.json({ features: [{ geometry: { type: 'MultiLineString', coordinates } }] });
+    }
     throw new Error('no network in tests');
   };
   const fetchHandler = createNodeHandler({
@@ -267,4 +281,47 @@ test('shows overdue stops and protects linked handoff, cash history and resubmit
   assert.deepEqual(history.body.map(x => [x.before_status, x.after_status, x.before_cash, x.after_cash]),
     [['done', 'pending', 320, null], ['pending', 'done', null, 320]]);
   assert.equal((await call('DELETE', `/api/stops/${delivery.id}`)).status, 409);
+});
+
+test('map geometry follows the saved stops and returns to the depot after the final delivery', { skip: !!EXTERNAL }, async () => {
+  const { body: driver } = await call('POST', '/api/drivers', { name: 'Map driver', phone: '01001200001', pin: '1234' });
+  const date = '2026-12-11';
+  const depot = { lat: 25.168, lng: 55.25 };
+  const near = { lat: 25.17, lng: 55.255 };
+  const far = { lat: 25.19, lng: 55.285 };
+  const makeStop = (customer_name, point) => call('POST', '/api/stops', { ...point, customer_name, driver_id: driver.id, date });
+  const nearStop = await makeStop('Near', near);
+  const farStop = await makeStop('Far', far);
+  await call('POST', '/api/routes/optimize', { driver_id: driver.id, date, start: depot, end: depot });
+  await call('PUT', '/api/routes/order', { driver_id: driver.id, date, order: [nearStop.body.id, farStop.body.id] });
+
+  const { body: { token } } = await call('POST', '/api/driver/login', { phone: driver.phone, pin: '1234' }, '');
+  const driverQuery = '?date=' + date;
+  const adminQuery = driverQuery + '&driver_id=' + driver.id;
+  const routeUrl = '/api/driver/route' + driverQuery;
+  const geometryUrl = '/api/driver/route/geometry' + driverQuery;
+  const route = await call('GET', routeUrl, null, token);
+  assert.equal(route.body.road_geometry_available, true);
+  assert.deepEqual(route.body.map_path, [depot, near, far, depot]);
+  assert.equal((await call('GET', geometryUrl, null, '')).status, 401);
+  assert.equal((await call('GET', '/api/routes/geometry' + adminQuery, null, token)).status, 401);
+
+  const before = geometryRequests.length;
+  const geometry = await call('GET', geometryUrl, null, token);
+  assert.equal(geometry.status, 200);
+  assert.equal(geometry.body.waypoints, '25.168,55.25|25.17,55.255|25.19,55.285|25.168,55.25');
+  assert.deepEqual(geometry.body.lines[0], [[25.168, 55.25], [25.168, 55.255], [25.17, 55.255]]);
+  assert.equal(geometryRequests.at(-1).searchParams.get('mode'), 'drive');
+  assert.equal(geometryRequests.at(-1).searchParams.get('apiKey'), 'test-routing-key');
+  assert.deepEqual((await call('GET', '/api/routes/geometry' + adminQuery)).body, geometry.body);
+  assert.equal(geometryRequests.length, before + 1);
+  assert.ok(!JSON.stringify(geometry.body).includes('test-routing-key'));
+
+  await call('POST', `/api/driver/stops/${nearStop.body.id}/done`, { collected_amount: 0 }, token);
+  await call('POST', `/api/driver/stops/${farStop.body.id}/done`, { collected_amount: 0 }, token);
+  const returned = await call('GET', routeUrl, null, token);
+  assert.equal(returned.body.summary.pending, 0);
+  assert.deepEqual(returned.body.map_path.at(-1), depot);
+  assert.equal(returned.body.map_path.length, 2);
+  assert.deepEqual((await call('GET', geometryUrl, null, token)).body.lines, null);
 });

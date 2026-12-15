@@ -168,7 +168,7 @@ The `deploy/` folder has Docker Compose for the app, plus Caddy for automatic HT
 | `ROUTING` | `osrm` | `osrm` = real roads, with a straight-line fallback. `straight` = straight lines only |
 | `OSRM_URL` | `https://router.project-osrm.org` | The public demo server. For real use, run your own OSRM (free) |
 | `GOOGLE_MAPS_API_KEY` | — | Optional: for links that hold only a place name, no coordinates |
-| `GOOGLE_MAPS_BROWSER_KEY` | — | Optional: Maps JavaScript API key for the interactive route map. Restrict it to this app’s HTTPS origin and to Maps JavaScript API. |
+| `GEOAPIFY_ROUTING_KEY` | — | Optional server-side key for drawing the saved route along roads. Set it as a Worker secret on Cloudflare. The OpenFreeMap basemap works without a key. |
 | `WEBHOOK_URL` | — | Optional: notifies your system when a stop changes |
 | `DEPOT_LAT` / `DEPOT_LNG` | — | Optional: default starting point for routes |
 | `COUNTRY_CODE` | `971` | Used for WhatsApp links (Saudi Arabia 966, UAE 971, Pakistan 92) |
