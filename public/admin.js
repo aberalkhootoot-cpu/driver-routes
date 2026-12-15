@@ -206,7 +206,8 @@ function avaStyle(name) {
   const [a, b] = AVA[h % AVA.length];
   return `background:linear-gradient(135deg,${a},${b})`;
 }
-const grad = (s) => (s.status === 'done' ? 'g-done' : s.status === 'failed' ? 'g-failed' : s.type === 'pickup' ? 'g-pickup' : 'g-delivery');
+const grad = (s) => (s.status === 'done' ? 's-done' : s.status === 'failed' ? 's-failed' : s.type === 'pickup' ? 's-pickup' : 's-delivery');
+let statusSeg = '';
 
 async function loadStops() {
   const date = $('date').value;
@@ -231,27 +232,54 @@ async function loadStops() {
   $('previewStop').disabled = !st.stops.some(s => s.id === st.selected);
 }
 
+function needsFollowup(stop) {
+  return stop.status === 'failed' || (stop.status === 'pending' && stop.date < $('date').value);
+}
+
 function renderChips() {
   const s = st.stops;
   const sum = (f) => s.reduce((a, x) => a + f(x), 0);
-  const done = s.filter((x) => x.status === 'done').length;
-  const failed = s.filter((x) => x.status === 'failed').length;
+  const count = (status) => s.filter((x) => x.status === status).length;
+  const done = count('done');
   const exp = sum((x) => x.cod_amount);
   const got = sum((x) => x.collected_amount || 0);
-  const pct = s.length ? Math.round(((done + failed) / s.length) * 100) : 0;
-  const stat = (g, ic, val, lbl, extra = '', tail = '') =>
-    `<div class="stat${extra}"><div class="icw ${g}">${icon(ic)}</div><div style="flex:1"><b class="n">${val}</b><span>${lbl}</span>${tail}</div></div>`;
+  const followups = s.filter(needsFollowup);
+  const bar = (part, whole) => `<div class="bar"><i style="width:${whole ? Math.min(100, (part / whole) * 100) : 0}%"></i></div>`;
+  const kpi = (cls, ic, label, value, tail = '', tag = 'div') =>
+    `<${tag} class="kpi ${cls}"${tag === 'button' ? ' type="button" id="followupKpi"' : ''}><div class="l">${icon(ic)}${label}</div><div class="v n">${value}</div>${tail}</${tag}>`;
+  const deliveries = s.filter((x) => x.type === 'delivery').length;
   $('chips').innerHTML = [
-    stat('g-brand', 'list', s.length, `${esc(t('s_stops'))} · ${esc(t('s_finished', { p: pct }))}`),
-    stat('g-delivery', 'arrow-down', s.filter((x) => x.type === 'delivery').length, esc(t('s_deliveries'))),
-    stat('g-pickup', 'arrow-up', s.filter((x) => x.type === 'pickup').length, esc(t('s_pickups'))),
-    stat('g-done', 'check', done, esc(t('s_done'))),
-    stat('g-failed', 'triangle-alert', failed, esc(t('s_failed'))),
-    stat('g-gray', 'boxes', sum((x) => x.pieces), esc(t('s_pieces'))),
-    stat('g-cash', 'banknote', `${money(got)} <small class="muted">/ ${money(exp)}</small>`, esc(t('s_cash')), ' wide',
-      `<div class="bar"><i style="width:${exp ? Math.min(100, (got / exp) * 100) : 0}%"></i></div>`),
+    kpi('k-stops', 'package', esc(t('tab_stops')),
+      `${s.length} <small>· ${deliveries} ${esc(t('s_deliveries'))} · ${s.length - deliveries} ${esc(t('s_pickups'))}</small>`),
+    kpi('k-done', 'check', esc(t('s_done')), `${done} <small>/ ${s.length}</small>`, bar(done, s.length)),
+    kpi('k-cash', 'banknote', esc(t('s_cash')), `${money(got)} <small>/ ${money(exp)}</small>`, bar(got, exp)),
+    kpi('k-pieces', 'boxes', esc(t('s_pieces')), sum((x) => x.pieces)),
+    kpi(followups.length ? 'alert' : 'quiet', 'triangle-alert', esc(t('followup')), followups.length, '', 'button'),
   ].join('');
-  $('chips').querySelectorAll('.stat').forEach((el, i) => (el.style.animationDelay = `${i * 40}ms`));
+  $('followupKpi').onclick = () => {
+    $('stopFollowup').value = 'followup';
+    statusSeg = '';
+    renderChips();
+    renderRows();
+  };
+
+  const segs = [['', t('all_stops'), s.length], ['pending', t('st_pending'), count('pending')],
+    ['done', t('st_done'), done], ['failed', t('st_failed'), count('failed')]];
+  $('statusSeg').innerHTML = segs.map(([value, label, n]) =>
+    `<button type="button" data-seg="${value}" class="${value === statusSeg ? 'on' : ''}" aria-pressed="${value === statusSeg}">${esc(label)} <b class="n">${n}</b></button>`).join('');
+  $('statusSeg').querySelectorAll('[data-seg]').forEach((button) => (button.onclick = () => {
+    statusSeg = button.dataset.seg;
+    renderChips();
+    renderRows();
+  }));
+
+  const att = $('attention');
+  att.classList.toggle('hidden', !followups.length);
+  att.innerHTML = followups.length ? `<b>${icon('triangle-alert')}${esc(t('followup'))} · <span class="n">${followups.length}</span></b>` +
+    followups.slice(0, 3).map((x) => `<button type="button" data-att="${x.id}"><span>${esc(x.customer_name)} · ${esc(
+      x.status === 'failed' ? (x.fail_reason ? reasonLabel(x.fail_reason) : t('st_failed')) : t('overdue'))}</span><span>${
+      x.status === 'failed' ? '' : esc(x.date)}</span></button>`).join('') : '';
+  att.querySelectorAll('[data-att]').forEach((button) => (button.onclick = () => selectStop(Number(button.dataset.att))));
 }
 
 function filterStops() {
@@ -262,6 +290,7 @@ function filterStops() {
   const phoneSearch = /^[+() -]*\d[\d+() -]*$/.test(search) ? search.replace(/\D/g, '') : '';
   const mode = $('stopFollowup').value;
   return st.stops.filter(stop => {
+    if (statusSeg && stop.status !== statusSeg) return false;
     const overdue = stop.status === 'pending' && stop.date < $('date').value;
     const failed = stop.status === 'failed';
     if (mode === 'followup' && !overdue && !failed) return false;
@@ -295,15 +324,8 @@ async function movePendingStop(id, step) {
 }
 
 function renderRows() {
-  const typeBadge = (s) => `<span class="badge b-${s.type}">${icon(s.type === 'pickup' ? 'arrow-up' : 'arrow-down')} ${esc(t(s.type))}</span>`;
-  const cashDetails = (s) => {
-    if (s.status !== 'done' || s.collected_amount == null) return '';
-    const difference = cashGapText(s.cod_amount, s.collected_amount);
-    return `<div class="muted">${esc(t('collected', { amount: fmtMoney(s.collected_amount) }))}</div>
-      ${difference ? `<div class="bad">${esc(difference)}</div>` : ''}`;
-  };
   const visible = filterStops();
-  const pendingIds = st.route && !$('stopSearch').value.trim() && !$('stopFollowup').value
+  const pendingIds = st.route && !$('stopSearch').value.trim() && !$('stopFollowup').value && !statusSeg
     ? st.route.stops.filter(stop => stop.status === 'pending').map(stop => stop.id) : [];
   const reorderButtons = stop => {
     const i = pendingIds.indexOf(stop.id);
@@ -312,22 +334,39 @@ function renderRows() {
       .map(([step, symbol, label, edge]) => `<button class="small" data-move-stop="${stop.id}" data-step="${step}"
         title="${esc(t(label))}" aria-label="${esc(t(label))}" ${edge || changingOrder ? 'disabled' : ''}>${icon(symbol)}</button>`).join('');
   };
+  const nextId = st.route?.stops.find((stop) => stop.status === 'pending')?.id;
+  const statusCell = (s) => {
+    if (s.status === 'pending') {
+      if (s.date < $('date').value) return `<span class="badge b-failed">${esc(t('overdue'))}</span>`;
+      return s.id === nextId ? `<span class="badge b-next">${esc(t('st_pending'))}</span>` : `<span class="badge">${esc(t('st_pending'))}</span>`;
+    }
+    const label = s.status === 'failed' && s.fail_reason ? reasonLabel(s.fail_reason) : t(`st_${s.status}`);
+    return `<span class="badge b-${s.status}">${esc(label)}</span>${s.proof_photo ? `<a href="${esc(s.proof_photo)}" target="_blank" title="${esc(t('proof'))}">${icon('image')}</a>` : ''}`;
+  };
+  const cashCell = (s) => {
+    if (!s.cod_amount && !s.collected_amount) return '<span class="cash-none">—</span>';
+    const gap = s.status === 'done' && s.collected_amount != null ? cashGapText(s.cod_amount, s.collected_amount) : '';
+    if (s.status === 'done' && s.collected_amount != null) {
+      return `${money(s.collected_amount)}${gap ? `<span class="cash-sub bad">${esc(gap)}</span>` : ''}`;
+    }
+    return money(s.cod_amount);
+  };
   $('rows').innerHTML = visible.map((s, i) => `
     <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
-      <td class="order-seq"><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? (st.route ? '·' : i + 1))}</div></td>
-      <td class="order-type">${typeBadge(s)}${s.date < $('date').value ? `<div class="muted">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}</td>
-      <td class="order-who"><div class="who"><div class="ava" style="${avaStyle(s.customer_name)}">${esc(String(s.customer_name).trim().charAt(0))}</div><div><b>${esc(s.customer_name)}</b><div class="muted n" dir="ltr" style="text-align:start">${esc(s.phone || '')}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}</div></div></div></td>
-      <td class="cash order-cash"><span class="muted mobile-stop-label">${esc(t('th_cash'))} </span>${s.cod_amount ? money(s.cod_amount) : '<span class="muted">—</span>'}
-        ${cashDetails(s)}</td>
-      <td class="n order-pieces"><span class="muted mobile-stop-label">${esc(t('th_pieces'))} </span>${s.pieces}</td>
-      <td class="order-status"><span class="badge b-${s.status}">${esc(t(`st_${s.status}`))}</span>${s.fail_reason ? `<div class="muted">${esc(reasonLabel(s.fail_reason))}</div>` : ''}${s.proof_photo ? ` <a href="${esc(s.proof_photo)}" target="_blank" title="${esc(t('proof'))}">${icon('image')}</a>` : ''}</td>
-      <td class="order-driver"><span class="muted mobile-stop-label">${esc(t('th_driver'))}</span><select data-assign="${s.id}" aria-label="${esc(t('th_driver'))}"><option value="">—</option>${st.drivers.filter((d) => d.active || d.id === s.driver_id).map((d) => `<option value="${d.id}" ${d.id === s.driver_id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>
+      <td class="order-seq"><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq || i + 1)}</div></td>
+      <td class="order-who who"><b title="${esc(s.customer_name)}">${esc(s.customer_name)}</b></td>
+      <td class="order-type"><span class="ty">${icon(s.type === 'pickup' ? 'arrow-up' : 'arrow-down')}${esc(t(s.type))}</span>
+        · <span class="pcs" title="${esc(t('s_pieces'))}">${icon('boxes')}<span class="n">${s.pieces}</span></span>${s.phone ? ` · <span class="n" dir="ltr">${esc(s.phone)}</span>` : ''}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}${s.date < $('date').value ? ` · ${esc(s.date)}` : ''}</td>
+      <td class="cash order-cash n">${cashCell(s)}</td>
+      <td class="order-pieces n">${s.pieces}</td>
+      <td class="order-status">${statusCell(s)}</td>
+      <td class="order-driver"><span class="mobile-stop-label">${esc(t('th_driver'))}</span><select data-assign="${s.id}" aria-label="${esc(t('th_driver'))}"><option value="">—</option>${st.drivers.filter((d) => d.active || d.id === s.driver_id).map((d) => `<option value="${d.id}" ${d.id === s.driver_id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></td>
       <td class="order-actions">
         <button type="button" class="small mobile-stop-map" data-stop-map="${s.id}">${icon('map-pin')} ${esc(t('stop_map'))}</button>
         ${reorderButtons(s)}
         ${s.status === 'failed' || (s.status === 'pending' && s.date < $('date').value)
           ? `<button class="small" data-reschedule="${s.id}">${esc(t('reschedule'))}</button>` : ''}
-        <button class="small" data-edit="${s.id}" title="${esc(t('edit'))}">${icon('pencil')}</button>
+        <button class="small" data-edit="${s.id}" title="${esc(t('edit'))}">${icon('pencil')} ${esc(t('edit'))}</button>
         ${s.status !== 'pending' ? `<button class="small" data-reset="${s.id}" title="${esc(t('reset'))}">${icon('undo-2')}</button>` : ''}
         <button class="small" data-history="${s.id}" title="${esc(t('history'))}" aria-label="${esc(t('history'))}">${icon('clock')}</button>
         <button class="small danger" data-delstop="${s.id}" title="${esc(t('delete'))}">${icon('trash-2')}</button>
@@ -409,7 +448,7 @@ function drawMap(fit) {
     const selected = s.id === st.selected;
     const label = s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq ?? i + 1);
     return {
-      point: s, priority: selected ? 1000 : 0, size: [36, 46], anchor: [18, 44],
+      point: s, priority: selected ? 1000 : 0, size: [34, 34], anchor: [17, 17],
       html: `<div class="mk${selected ? ' sel' : ''}"><div class="b ${grad(s)}">${label}</div></div>`,
       title: `${t(s.type)} · ${s.customer_name}${s.cod_amount ? ` · ${fmtMoney(s.cod_amount)}` : ''}`,
       onSelect: () => selectStop(s.id),

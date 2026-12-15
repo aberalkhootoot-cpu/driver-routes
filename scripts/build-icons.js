@@ -9,7 +9,7 @@ const NAMES = [
   'chevron-right', 'chevrons-left', 'chevrons-right', 'log-out', 'camera', 'phone-off', 'map-pin-off', 'user-x', 'clock', 'lock',
   'pencil', 'undo-2', 'trophy', 'circle-check', 'list', 'plus', 'route', 'clipboard-paste', 'trash-2', 'user',
   'users', 'map', 'wallet', 'truck', 'house', 'smartphone', 'key-round', 'calendar', 'search', 'circle-x', 'image',
-  'party-popper', 'coffee', 'external-link', 'circle-alert', 'link', 'hash',
+  'party-popper', 'coffee', 'external-link', 'circle-alert', 'link', 'hash', 'settings', 'upload',
 ];
 const dir = path.join(__dirname, '..', 'node_modules', 'lucide-static', 'icons');
 const out = {};
