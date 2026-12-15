@@ -392,3 +392,4 @@ html[lang="ur"] :is(th, .badge, .muted, .seg button, .nav .tab) { line-height: 2
 @media (max-width: 760px) { .top-in h1 { font-size: 18px; } }
 .pcs { display: inline-flex; align-items: center; gap: 3px; }
 .pcs .ic { font-size: 13px; color: var(--tx3); }
+#login .langsw button { height: 30px; font-size: 13px; }
