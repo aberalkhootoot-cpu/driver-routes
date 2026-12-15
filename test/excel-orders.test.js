@@ -41,6 +41,15 @@ test('Excel import accepts a workbook without headers and rejects more than 500 
   assert.equal(after[0].error, 'excel_too_many_rows');
 });
 
+test('Excel import preserves the order reference from an Order Ref column', async () => {
+  const file = new ExcelJS.Workbook();
+  const sheet = file.addWorksheet('Orders');
+  sheet.addRow(['Type', 'Customer Name', 'Map Link', 'COD', 'Order Ref']);
+  sheet.addRow(['Delivery', 'Test', '25.2,55.3', 1750, '00042']);
+  const [result] = await readWorkbook(new ExcelJS.Workbook(), await file.xlsx.writeBuffer());
+  assert.equal(result.rows[0].stop.external_ref, '00042');
+});
+
 test('Excel template formats phone numbers and references as text and has no sample orders', async () => {
   const buffer = await writeTemplate(new ExcelJS.Workbook(), 'ar');
   const workbook = await new ExcelJS.Workbook().xlsx.load(buffer);

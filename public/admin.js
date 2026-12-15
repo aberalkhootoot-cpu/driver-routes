@@ -353,7 +353,10 @@ function renderRows() {
   R.querySelectorAll('[data-reschedule]').forEach(button => {
     button.onclick = () => openReschedule(st.stops.find(item => item.id === Number(button.dataset.reschedule)));
   });
-  R.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => openStopForm(st.stops.find((s) => s.id === Number(b.dataset.edit)))));
+  R.querySelectorAll('[data-edit]').forEach(button => {
+    button.onclick = () => openStopForm(st.stops.find(stop => stop.id === Number(button.dataset.edit)))
+      .catch(error => toast(error.message));
+  });
   R.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = async () => {
     const stop = st.stops.find(s => s.id === Number(b.dataset.reset));
     if (stop?.collected_amount > 0 && !confirm(t('cash_reset_q', { amount: fmtMoney(stop.collected_amount) }))) return;
@@ -435,7 +438,14 @@ function fillDriverSelect(sel, value) {
 }
 
 async function openStopForm(stop = null) {
-  mapCheckVersion++;
+  const version = ++mapCheckVersion;
+  const date = stop?.date || $('date').value;
+  const pickups = (await api('GET', `/api/stops?date=${date}&type=pickup`)).filter(pickup => pickup.id !== stop?.id);
+  if (stop?.depends_on && !pickups.some(pickup => pickup.id === stop.depends_on)) {
+    pickups.push(await api('GET', `/api/stops/${stop.depends_on}`));
+  }
+  if (version !== mapCheckVersion) return;
+
   st.editing = stop;
   const f = $('stopForm');
   f.reset();
@@ -443,9 +453,8 @@ async function openStopForm(stop = null) {
   $('linkStatus').textContent = '';
   $('stopTitle').textContent = stop ? t('f_edit', { name: stop.customer_name }) : t('f_new');
   fillDriverSelect(f.driver_id, stop ? stop.driver_id : currentDriverId());
-  f.date.value = stop?.date || $('date').value;
+  f.date.value = date;
 
-  const pickups = (await api('GET', `/api/stops?date=${f.date.value}&type=pickup`)).filter((p) => p.id !== stop?.id);
   f.depends_on.innerHTML = '<option value="">—</option>' + pickups.map((p) => `<option value="${p.id}">↑ ${esc(p.customer_name)}${p.external_ref ? ` (${esc(p.external_ref)})` : ''}</option>`).join('');
 
   if (stop) {
@@ -589,7 +598,7 @@ $('openGmaps').onclick = () => {
   $('mapLegs').innerHTML = links.map((url, i) => `<p><a href="${esc(url)}" target="_blank" rel="noopener">${esc(t('leg', { n: i + 1 }))}</a></p>`).join('');
   $('mapLinksDlg').showModal();
 };
-$('newStop').onclick = () => openStopForm();
+$('newStop').onclick = () => openStopForm().catch(error => toast(error.message));
 $('reload').onclick = () => loadStops();
 $('date').onchange = loadStops;
 $('driverFilter').onchange = () => {
