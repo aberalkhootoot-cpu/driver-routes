@@ -1,0 +1,29 @@
+name: Reset Driver Routes operational data once
+on:
+  push:
+    branches: [ops/reset-operations-20261215]
+    paths: ['.github/workflows/reset-operations-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  reset:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/ops/reset-operations-20261215'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Reset selected D1 tables and verify
+        run: node scripts/reset-operations-once.cjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
