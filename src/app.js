@@ -7,6 +7,7 @@ const { Hono } = require('hono');
 const { mapInput, resolveMapsLink } = require('./lib/maps-link');
 const { parseMoney } = require('./lib/money');
 const { optimizeRoute } = require('./lib/optimize');
+const { cashReport, insertHandover } = require('./lib/dispatch');
 const { routeMapPath, createRoadGeometryLookup } = require('./lib/route-geometry');
 const { LANGS, translate, requestLang } = require('./messages');
 
@@ -71,6 +72,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   // ---------------- helpers ----------------
   const driverById = (id) => db.get('SELECT * FROM drivers WHERE id = ?', id);
   const driverByPhone = (phone) => db.get('SELECT * FROM drivers WHERE phone = ?', phone);
+  const officePhone = async () => (await db.get("SELECT value FROM dispatch_settings WHERE key = 'office_phone'"))?.value || '';
   const stopById = (id) => db.get('SELECT * FROM stops WHERE id = ?', id);
 
   function serializeStop(s) {
@@ -300,6 +302,15 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return c.json(await roadGeometry(routeMapPath(stops, start, end)), 200, { 'Cache-Control': 'private, no-store' });
   }
 
+  function dispatchDate(value) {
+    const date = value || today();
+    const parsed = new Date(date + 'T00:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      throw new HttpError(400, 'التاريخ لازم يكون YYYY-MM-DD');
+    }
+    return date;
+  }
+
   function routePoint(value) {
     const valid = (n, limit) => (typeof n === 'number' || (typeof n === 'string' && n.trim() !== '')) &&
       Number.isFinite(Number(n)) && Math.abs(Number(n)) <= limit;
@@ -390,7 +401,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   drv.get('/route', async (c) => {
     const d = c.get('driver');
     const date = c.req.query('date');
-    return c.json({ ...(await routePayload(d.id, date || today(), !date)), country_code: config.countryCode, currency: config.currency });
+    return c.json({ ...(await routePayload(d.id, date || today(), !date)), country_code: config.countryCode, currency: config.currency, office_phone: await officePhone(), timezone });
   });
 
   drv.get('/route/geometry', (c) => {
@@ -441,6 +452,21 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return c.json(updated);
   }
 
+  drv.post('/stops/:id/cash-alert', async (c) => {
+    const stop = await driverStop(c);
+    const { body } = await readInput(c);
+    const entered = Math.round(parseMoney(body.entered_amount) * 100);
+    if (!Number.isSafeInteger(entered) || entered < 0) throw new HttpError(400, 'المبلغ غلط');
+    const result = await db.run(`INSERT INTO cash_alerts (stop_id, driver_id, expected_cents, entered_cents, reported_at)
+      SELECT id, driver_id, ROUND(cod_amount * 100), ?, ? FROM stops
+      WHERE id = ? AND driver_id = ? AND status = 'pending' AND cod_amount > 0 AND ROUND(cod_amount * 100) <> ?
+      ON CONFLICT(stop_id, driver_id) WHERE closed_at IS NULL DO UPDATE SET
+      expected_cents=excluded.expected_cents, entered_cents=excluded.entered_cents, reported_at=excluded.reported_at`,
+    entered, new Date().toISOString(), stop.id, stop.driver_id, entered);
+    if (!result.changes) throw new HttpError(409, 'الطلب اتحدث بالفعل، حدّث القائمة');
+    return c.body(null, 204);
+  });
+
   drv.post('/stops/:id/done', (c) => finishStop(c, 'done'));
   drv.post('/stops/:id/failed', (c) => finishStop(c, 'failed'));
 
@@ -465,6 +491,75 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   admin.use('*', requireAdmin);
 
   admin.get('/me', (c) => c.json({ ok: true, today: today(), currency: config.currency }));
+
+  admin.put('/dispatch/office-phone', async (c) => {
+    const { body } = await readInput(c);
+    const supplied = String(body.phone ?? '').trim();
+    const phone = supplied.replace(/[ ().-]/g, '');
+    if (phone && !/^\+?\d{7,15}$/.test(phone)) throw new HttpError(400, 'رقم المكتب غلط');
+    if (supplied && !phone) throw new HttpError(400, 'رقم المكتب غلط');
+    await db.run(`INSERT INTO dispatch_settings (key, value) VALUES ('office_phone', ?)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value`, phone);
+    return c.json({ office_phone: phone });
+  });
+
+  admin.get('/dispatch/settings', async (c) => c.json({
+    office_phone: await officePhone(),
+    warehouses: await db.all('SELECT id, name, lat, lng FROM warehouses ORDER BY name'),
+  }));
+
+  admin.post('/dispatch/warehouses', async (c) => {
+    const { body } = await readInput(c);
+    const name = String(body.name ?? '').trim();
+    if (!name || name.length > 80) throw new HttpError(400, 'اكتب اسم المخزن');
+    const { lat, lng } = routePoint(body);
+    const result = await db.run('INSERT OR IGNORE INTO warehouses (name, lat, lng) VALUES (?, ?, ?)', name, lat, lng);
+    if (!result.changes) throw new HttpError(409, 'اسم المخزن مستخدم');
+    return c.json({ id: result.lastId, name, lat, lng }, 201);
+  });
+
+  admin.delete('/dispatch/warehouses/:id', async (c) => {
+    await db.run('DELETE FROM warehouses WHERE id = ?', Number(c.req.param('id')));
+    return c.body(null, 204);
+  });
+
+  admin.get('/dispatch/cash-alerts', async (c) => c.json(await db.all(`SELECT a.*, s.external_ref, s.customer_name, d.name AS driver_name
+    FROM cash_alerts a LEFT JOIN stops s ON s.id = a.stop_id LEFT JOIN drivers d ON d.id = a.driver_id
+    WHERE a.closed_at IS NULL ORDER BY a.reported_at DESC, a.id DESC`)));
+
+  admin.post('/dispatch/cash-alerts/:id/close', async (c) => {
+    const { body } = await readInput(c);
+    await db.run('UPDATE cash_alerts SET closed_at = ? WHERE id = ? AND reported_at = ? AND closed_at IS NULL',
+      new Date().toISOString(), Number(c.req.param('id')), String(body.reported_at || ''));
+    return c.body(null, 204);
+  });
+
+  admin.get('/dispatch/cash-report', async (c) => c.json(
+    await cashReport(db, dispatchDate(c.req.query('date')), timezone),
+    200, { 'Cache-Control': 'private, no-store' }
+  ));
+
+  admin.post('/dispatch/handovers', async (c) => {
+    const { body } = await readInput(c);
+    const id = String(body.id || '');
+    if (!/^[a-f0-9-]{36}$/i.test(id)) throw new HttpError(400, 'رقم العملية غلط');
+    const driverId = Number(body.driver_id);
+    const receivedBy = String(body.received_by || '').trim();
+    const cents = Math.round(parseMoney(body.amount) * 100);
+    if (!Number.isSafeInteger(driverId) || driverId < 1 || !Number.isSafeInteger(cents) || cents <= 0) {
+      throw new HttpError(400, 'المبلغ غلط');
+    }
+    if (!receivedBy || receivedBy.length > 100) throw new HttpError(400, 'اكتب اسم مستلم العهدة');
+    const now = new Date();
+    const date = todayIn(timezone, now);
+    const result = await insertHandover(db, { id, driverId, cents, receivedBy, date, now: now.toISOString() });
+    const recorded = await db.get('SELECT * FROM cash_handovers WHERE id = ?', id);
+    if (!recorded || recorded.driver_id !== driverId || recorded.cents !== cents || recorded.received_by !== receivedBy) {
+      throw new HttpError(409, 'راجع الرصيد قبل تسجيل استلام العهدة');
+    }
+    return c.json(recorded, result.changes ? 201 : 200);
+  });
+
 
   admin.post('/parse-link', async (c) => {
     const { body } = await readInput(c);
@@ -579,9 +674,31 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return c.json({ created, skipped, errors }, errors.length && !created.length && !skipped.length ? 400 : 201);
   });
 
-  admin.get('/stops/:id/history', async (c) => c.json(await db.all(
-    'SELECT * FROM stop_history WHERE stop_id = ? ORDER BY id DESC', Number(c.req.param('id'))
-  )));
+  admin.get('/stops/:id/history', async (c) => {
+    const id = Number(c.req.param('id'));
+    const events = await db.all(`SELECT *, NULL AS from_date, NULL AS to_date, NULL AS reason
+      FROM stop_history WHERE stop_id = ?
+      UNION ALL
+      SELECT id, stop_id, NULL, previous_status, 'pending', NULL, NULL, recorded_at, from_date, to_date, reason
+      FROM stop_reschedules WHERE stop_id = ?
+      ORDER BY recorded_at DESC, id DESC`, id, id);
+    return c.json(events);
+  });
+
+  admin.post('/stops/:id/reschedule', async (c) => {
+    const { body } = await readInput(c);
+    const date = dispatchDate(body.date);
+    if (date < today()) throw new HttpError(400, 'اختار تاريخ من النهارده أو بعده');
+    const id = Number(c.req.param('id'));
+    const changed = await db.run(`UPDATE stops SET date = ?, seq = NULL, status = 'pending', completed_at = NULL,
+      fail_reason = NULL, collected_amount = NULL, updated_at = datetime('now')
+      WHERE id = ? AND status IN ('failed', 'pending') AND COALESCE(collected_amount, 0) = 0
+        AND date = ? AND status = ?`, date, id, String(body.previous_date || ''), String(body.previous_status || ''));
+    if (!changed.changes) throw new HttpError(409, 'الطلب اتحدث بالفعل، حدّث القائمة');
+    const stop = await stopById(id);
+    notify(c, 'stop.updated', serializeStop(stop));
+    return c.json(serializeStop(stop));
+  });
 
   admin.patch('/stops/:id', async (c) => {
     const id = Number(c.req.param('id'));
@@ -655,14 +772,47 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   });
 
   admin.put('/routes/order', async (c) => {
-    // ترتيب يدوي: { driver_id, date, order: [stopId, ...] }
     const { body } = await readInput(c);
     const ids = Array.isArray(body.order) ? body.order.map(Number) : null;
-    if (!ids) throw new HttpError(400, 'order مطلوب');
+    if (!ids || !ids.length || !ids.every(Number.isSafeInteger) || new Set(ids).size !== ids.length) {
+      throw new HttpError(400, 'order مطلوب');
+    }
     const driverId = Number(body.driver_id);
-    const date = body.date || today();
-    await db.batch(ids.map((id, i) => ['UPDATE stops SET seq = ? WHERE id = ? AND driver_id = ? AND date = ?', [i + 1, id, driverId, date]]));
-    return c.json(await routePayload(driverId, date));
+    if (!(await driverById(driverId))) throw new HttpError(400, 'driver_id مطلوب');
+    const date = dispatchDate(body.date);
+    const overdue = body.include_overdue === true && date === today();
+    const stops = await routeStops(driverId, date, overdue);
+    const pending = stops.filter(stop => stop.status === 'pending');
+    const byId = new Map(pending.map(stop => [stop.id, stop]));
+    const order = new Map(ids.map((id, i) => [id, i]));
+    const previous = body.previous_order;
+    if (ids.length !== pending.length || ids.some(id => !byId.has(id)) ||
+        (previous && (!Array.isArray(previous) || previous.length !== pending.length || pending.some((stop, i) => stop.id !== previous[i])))) {
+      throw new HttpError(409, 'الطلب اتحدث بالفعل، حدّث القائمة');
+    }
+    if (pending.some(stop => order.has(stop.depends_on) && order.get(stop.depends_on) > order.get(stop.id))) {
+      throw new HttpError(409, 'لازم تكمّل الاستلام المرتبط الأول');
+    }
+    const entries = JSON.stringify(ids.map(id => {
+      const { seq, depends_on } = byId.get(id);
+      return { id, seq, depends_on };
+    }));
+    const result = await db.run(`WITH requested AS (
+      SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.seq') AS seq,
+        json_extract(value, '$.depends_on') AS dependency, key + 1 + ? AS next_seq FROM json_each(?)
+    ), current AS MATERIALIZED (
+      SELECT id, seq, depends_on FROM stops WHERE driver_id = ? AND status = 'pending' AND
+        (date = ? OR (? = 1 AND date < ?))
+    )
+    UPDATE stops SET seq = (SELECT next_seq FROM requested WHERE requested.id = stops.id)
+    WHERE id IN (SELECT id FROM requested) AND
+      (SELECT COUNT(*) FROM current) = ? AND
+      NOT EXISTS (SELECT 1 FROM current c LEFT JOIN requested r ON r.id = c.id
+        WHERE r.id IS NULL OR r.seq IS NOT c.seq OR r.dependency IS NOT c.depends_on)`,
+    Math.max(0, ...stops.filter(stop => stop.status !== 'pending').map(stop => stop.seq || 0)),
+    entries, driverId, date, overdue ? 1 : 0, date, ids.length);
+    if (result.changes !== ids.length) throw new HttpError(409, 'الطلب اتحدث بالفعل، حدّث القائمة');
+    return c.json(await routePayload(driverId, date, overdue));
   });
 
   app.route('/api/driver', drv);

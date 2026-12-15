@@ -6,6 +6,12 @@
 const LANGS = ['ar', 'en', 'ur'];
 
 const MESSAGES = {
+  'رقم المكتب غلط': { en: 'Enter a valid office phone number', ur: 'دفتر کا درست فون نمبر درج کریں' },
+  'اكتب اسم المخزن': { en: 'Enter a warehouse name', ur: 'گودام کا نام درج کریں' },
+  'اسم المخزن مستخدم': { en: 'This warehouse name already exists', ur: 'یہ نام پہلے سے استعمال ہو رہا ہے' },
+  'اكتب اسم مستلم العهدة': { en: 'Enter the name of the person receiving the cash', ur: 'رقم وصول کرنے والے کا نام درج کریں' },
+  'راجع الرصيد قبل تسجيل استلام العهدة': { en: 'Check the balance before recording the handover', ur: 'نقد رقم جمع کرنے سے پہلے بیلنس دیکھیں' },
+  'اختار تاريخ من النهارده أو بعده': { en: 'Choose today or a later date', ur: 'آج کی یا بعد کی تاریخ منتخب کریں' },
   'لا يمكن تأكيد الطلب. مبلغ التحصيل لا يطابق المطلوب. يرجى الاتصال بالمكتب.': {
     en: 'Order blocked. The collected amount does not match the amount due. Contact the office.',
     ur: 'آرڈر کی تصدیق روک دی گئی ہے۔ درج کردہ رقم واجب الادا رقم سے مختلف ہے۔ دفتر سے رابطہ کریں۔',

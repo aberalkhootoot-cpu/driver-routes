@@ -16,13 +16,14 @@ const state = {
   driver: JSON.parse(localStorage.getItem('drv_info') || 'null'),
   countryCode: localStorage.getItem('drv_cc') || '971',
   route: null,
+  offline: false,
   selectedId: null,
   me: null,
   pendingActions: [],
   photos: {}, // stopId -> File (صورة الإثبات قبل التسليم)
 };
 
-let map, didFit = false;
+let map, didFit = false, routeLoadVersion = 0;
 
 // ================= helpers =================
 async function api(method, url, body, signal) {
@@ -101,6 +102,7 @@ function openLangSheet() {
 
 document.addEventListener('langchange', () => {
   renderStatic();
+  renderOutbox();
   if (state.route) { renderHeader(); drawMap(); renderCard(); }
 });
 
@@ -143,7 +145,13 @@ async function doLogin() {
 }
 
 function logout() {
+  routeLoadVersion++;
+  const driverId = state.driver?.id;
+  if (driverId) void driverOutbox.removeRoute(driverId).catch(() => {});
   localStorage.removeItem('drv_token');
+  localStorage.removeItem('drv_info');
+  state.driver = null;
+  state.offline = false;
   state.token = null;
   state.pendingActions = [];
   state.route = null;
@@ -191,7 +199,7 @@ function drawMap() {
   const points = [];
   if (route?.start) points.push({ point: route.start, title: t('route_origin') });
   if (route?.end) points.push({ point: route.end, title: t('destination'), destination: true });
-  const loadRoadShape = route?.road_geometry_available &&
+  const loadRoadShape = !state.offline && route?.road_geometry_available &&
     (signal => api('GET', '/api/driver/route/geometry', undefined, signal));
   map.draw({ markers, points, path: route?.map_path || [], loadRoadShape });
   if (!didFit && (stops.length || points.length)) {
@@ -221,7 +229,11 @@ function renderHeader() {
 
 // ================= card =================
 function currentStop() { return state.route?.stops.find((s) => s.id === state.selectedId) || null; }
-function firstPendingId() { return state.route?.stops.find((s) => s.status === 'pending')?.id ?? null; }
+function firstPendingId() {
+  const pending = state.route?.stops.filter(stop => stop.status === 'pending') || [];
+  const queued = new Set(state.pendingActions.filter(action => !action.error).map(action => action.stopId));
+  return pending.find(stop => !queued.has(stop.id))?.id ?? pending[0]?.id ?? null;
+}
 
 function animateCard() {
   const c = $('card');
@@ -235,6 +247,10 @@ function renderCard() {
   animateCard();
 
   if (!stops.length) {
+    if (state.offline && !state.route) {
+      card.innerHTML = `<div class="center"><p>${esc(t('offline_no_route'))}</p></div>`;
+      return;
+    }
     card.innerHTML = `<div class="center"><div class="bigic calm">${icon('coffee')}</div><h2>${esc(t('no_orders'))}</h2><p>${esc(t('no_orders_sub'))}</p></div>`;
     return;
   }
@@ -401,14 +417,15 @@ $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') { clo
 function renderOutbox() {
   const notice = $('outboxNotice');
   notice.replaceChildren();
-  notice.classList.toggle('hidden', !state.pendingActions.length);
+  notice.classList.toggle('hidden', !state.pendingActions.length && !state.offline);
+  if (state.offline) notice.textContent = t(state.route ? 'offline_route' : 'offline_no_route') + ' ';
   if (!state.pendingActions.length) return;
   const rejected = state.pendingActions.find(action => action.error);
   if (!rejected) {
-    notice.textContent = t('offline_queued', { n: state.pendingActions.length });
+    notice.append(t('offline_queued', { n: state.pendingActions.length }));
     return;
   }
-  notice.textContent = `${t('sync_attention')} · ${rejected.name} · ${rejected.error}`;
+  notice.append(`${t('sync_attention')} · ${rejected.name} · ${rejected.error}`);
   for (const [label, discard] of [['retry_sync', false], ['discard_sync', true]]) {
     const button = document.createElement('button');
     button.textContent = t(label);
@@ -506,6 +523,10 @@ async function queueStopAction(stop, status, details) {
   }
   delete state.photos[stop.id];
   await readOutbox().catch(() => {});
+  if (!navigator.onLine || state.offline) {
+    const next = firstPendingId();
+    if (next && next !== stop.id) select(next);
+  }
   await flushOutbox();
 }
 
@@ -516,6 +537,9 @@ function submitDone(s, amount) {
 function complete(s, resetSlider) {
   if (!s.has_cod) { submitDone(s); return; }
   closeModal.onClose = resetSlider;
+  const officePhone = state.route?.office_phone || '';
+  const callOffice = /^\+?\d{7,15}$/.test(officePhone)
+    ? `<a class="btn-soft" href="tel:${esc(officePhone)}">${icon('phone')} ${esc(t('cash_contact_office'))}</a>` : '';
   openModal(`
     <h2>${icon('banknote')} ${esc(t('how_much'))}</h2>
     <p id="cashDue" class="cash-due">${esc(t('cash_due', { amount: fmtMoney(s.cod_amount) }))}</p>
@@ -527,7 +551,11 @@ function complete(s, resetSlider) {
         <div><dt>${esc(t('cash_entered_label'))}</dt><dd id="cashEntered"></dd></div>
       </dl>
       <p class="cash-mismatch-gap" id="cashGap"></p>
-      <p class="cash-mismatch-office">${icon('phone')} <strong>${esc(t('cash_contact_office'))}</strong></p>
+      <div class="cash-mismatch-office">
+        ${callOffice || `<strong>${esc(t('cash_contact_office'))}</strong>`}
+        <button type="button" class="btn-soft" id="reportCash">${esc(t('report_to_office'))}</button>
+      </div>
+      <p class="cash-mismatch-feedback" id="cashReportFeedback" role="status"></p>
     </section>
     <button class="btn-ok" id="ok" disabled>${icon('check')} ${esc(t('confirm'))}</button>
     <button class="btn-cancel" id="cancel">${esc(t('back'))}</button>`);
@@ -536,6 +564,10 @@ function complete(s, resetSlider) {
   const confirmAmount = $('ok');
   const warning = $('cashMismatch');
   const due = $('cashDue');
+  const report = $('reportCash');
+  const feedback = $('cashReportFeedback');
+  let sentAmount;
+  let sending = false;
   function checkAmount() {
     const valid = amount.validity.valid;
     const difference = valid ? cashGapText(s.cod_amount, amount.valueAsNumber) : '';
@@ -548,9 +580,30 @@ function complete(s, resetSlider) {
     amount.setAttribute('aria-describedby', difference ? 'cashMismatch' : 'cashDue');
     amount.setAttribute('aria-invalid', String(!!difference));
     confirmAmount.disabled = !valid || !!difference;
+    report.disabled = sending || !difference || sentAmount === amount.value;
     return !confirmAmount.disabled;
   }
-  amount.oninput = checkAmount;
+  amount.oninput = () => {
+    feedback.textContent = '';
+    checkAmount();
+  };
+  report.onclick = async () => {
+    if (report.disabled) return;
+    const reported = amount.value;
+    sending = true;
+    checkAmount();
+    try {
+      await api('POST', `/api/driver/stops/${s.id}/cash-alert`, { entered_amount: reported },
+        AbortSignal.timeout(10000));
+      sentAmount = reported;
+      feedback.textContent = t('office_reported');
+    } catch (error) {
+      feedback.textContent = error.status ? error.message : t('office_report_failed');
+    } finally {
+      sending = false;
+      checkAmount();
+    }
+  };
   confirmAmount.onclick = () => {
     if (!checkAmount()) return;
     closeModal();
@@ -612,13 +665,39 @@ function viewPhoto(src) {
 // ================= load =================
 // selectId: رقم = اختاره | null = أول طلب مستني | undefined = خليك على نفس الطلب لو لسه مستني
 async function load(selectId) {
-  const route = await api('GET', '/api/driver/route');
+  const token = state.token;
+  const driverId = state.driver?.id;
+  if (!token || !driverId) return;
+  const version = ++routeLoadVersion;
+  let route;
+  let offline = false;
+  try {
+    route = await api('GET', '/api/driver/route', undefined, AbortSignal.timeout(10000));
+  } catch (error) {
+    if ((error.status && error.status < 500) || token !== state.token || version !== routeLoadVersion) throw error;
+    route = state.route || await driverOutbox.loadRoute(driverId).catch(() => null);
+    const localDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: route?.timezone || 'Asia/Dubai', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date());
+    if (route?.date !== localDate || route?.driver?.id !== driverId) route = null;
+    offline = true;
+  }
+  if (token !== state.token || version !== routeLoadVersion) return;
+
   state.route = route;
+  state.offline = offline;
+  renderOutbox();
+  if (!route) { drawMap(); renderCard(); return; }
+  if (!offline) {
+    void driverOutbox.saveRoute(driverId, {
+      ...route, stops: route.stops.map(({ photos, proof_photo, created_at, updated_at, ...stop }) => ({ ...stop, photos: [] })),
+    }).catch(() => {});
+  }
   if (route.country_code) state.countryCode = route.country_code;
   setCurrency(route.currency);
   const cur = route.stops.find((s) => s.id === state.selectedId);
   if (selectId) state.selectedId = selectId;
-  else if (selectId === undefined && cur?.status === 'pending') { /* keep */ }
+  else if (selectId === undefined && cur?.status === 'pending' && !state.pendingActions.some(action => action.stopId === cur.id && !action.error)) { /* keep */ }
   else state.selectedId = firstPendingId();
   renderHeader();
   drawMap();
@@ -647,7 +726,7 @@ function start() {
   $('app').classList.remove('hidden');
   initMap();
   setTimeout(() => map.resize(), 50);
-  load(null).catch((e) => toast(e.message, 4000));
+  load(null).catch(error => toast(error.message, 4000));
   readOutbox().then(flushOutbox).catch(() => {});
   clearInterval(start.timer);
   start.timer = setInterval(() => {
@@ -666,14 +745,22 @@ $('refresh').onclick = () => {
   const r = $('refresh');
   r.classList.remove('spin'); void r.offsetWidth; r.classList.add('spin');
   flushOutbox();
-  load().then(() => toast(t('updated'))).catch((e) => toast(e.message));
+  load().then(() => { if (!state.offline) toast(t('updated')); }).catch((e) => toast(e.message));
 };
 $('langBtn').onclick = openLangSheet;
 $('hi').onclick = () => { if (confirm(t('logout_q'))) logout(); };
 $('locate').onclick = optimizeFromHere;
 document.addEventListener('langchange', () => localStorage.setItem('lang_chosen', '1'));
 
-window.addEventListener('online', flushOutbox);
+window.addEventListener('online', () => {
+  flushOutbox();
+  load().catch(() => {});
+});
+window.addEventListener('offline', () => {
+  if (!state.token) return;
+  state.offline = true;
+  renderOutbox();
+});
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
