@@ -478,53 +478,6 @@ $('stopForm').onsubmit = async (e) => {
   }
 };
 
-// ---------------- import ----------------
-function parseRows(text) {
-  const lines = text.split(/\r?\n/).filter(line => line.trim());
-  const rows = lines.map(line => {
-    if (line.includes('\t')) return line.split('\t').map(field => field.trim().replace(/^"|"$/g, ''));
-    const matches = [...(',' + line).matchAll(/,\s*(?:"((?:[^"]|"")*)"\s*|([^,]*))/g)];
-    return matches.map(([, quoted, plain]) => quoted === undefined ? plain.trim() : quoted.replace(/""/g, '"').trim());
-  });
-  if (rows.length && /النوع|type|قسم/i.test(rows[0][0])) rows.shift();
-  return rows.map(([type, name, phone, link, cod, pieces, notes, ref]) => ({
-    type: /استلام|pickup|پک/i.test(type || '') ? 'pickup' : 'delivery',
-    customer_name: name,
-    phone,
-    maps_url: link,
-    cod_amount: cod || 0,
-    pieces: parseInt(pieces, 10) || 1,
-    notes,
-    external_ref: ref,
-  }));
-}
-
-$('importBtn').onclick = () => { $('importResult').innerHTML = ''; $('importDlg').showModal(); };
-$('cancelImport').onclick = () => $('importDlg').close();
-$('importForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const stops = parseRows($('importText').value).map((s) => ({ ...s, date: $('date').value, driver_id: currentDriverId() }));
-  if (!stops.length) return;
-  const button = $('doImport');
-  if (button.disabled) return;
-  button.disabled = true;
-  $('importResult').textContent = t('imp_uploading', { n: stops.length });
-  try {
-    let res;
-    try { res = await api('POST', '/api/stops/bulk', { stops }); }
-    catch (err) {
-      if (!Array.isArray(err.data?.errors)) throw err;
-      res = err.data;
-    }
-    $('importResult').innerHTML = `<div class="ok">${icon('circle-check')} ${esc(t('imp_ok', { n: res.created.length }))}</div>` +
-      (res.skipped?.length ? `<div class="muted">${esc(t('imp_skipped', { n: res.skipped.length }))}</div>` : '') +
-      res.errors.map(x => `<div class="bad">${icon('circle-alert')} ${esc(t('imp_row', { n: x.index + 1, e: x.error }))}</div>`).join('');
-    if (!res.errors.length) $('importText').value = '';
-    await loadStops();
-  } catch (e) { $('importResult').textContent = e.message; }
-  finally { button.disabled = false; }
-};
-
 // ---------------- route actions ----------------
 const routeForm = $('routeForm');
 const asCoords = (p) => p ? `${p.lat}, ${p.lng}` : '';
@@ -608,6 +561,7 @@ async function boot(me) {
 $('stopSearch').oninput = renderRows;
 $('stopFollowup').onchange = renderRows;
 initDispatch();
+initImportDialog();
 renderStatic();
 if (st.key) api('GET', '/api/me').then(boot).catch(showLogin);
 else showLogin();

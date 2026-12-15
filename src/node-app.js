@@ -6,6 +6,7 @@ const { createApp } = require('./app');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const MOUNTS = [
+  ['/vendor/exceljs/', path.dirname(require.resolve('exceljs/dist/exceljs.min.js')), 'public, max-age=2592000'],
   ['/vendor/maplibre/', path.dirname(require.resolve('maplibre-gl/dist/maplibre-gl.js')), 'public, max-age=2592000'],
   ['/vendor/maplibre-leaflet/', path.dirname(require.resolve('@maplibre/maplibre-gl-leaflet')), 'public, max-age=2592000'],
   ['/vendor/leaflet/', path.dirname(require.resolve('leaflet/dist/leaflet.js')), 'public, max-age=2592000'],
