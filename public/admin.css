@@ -185,6 +185,9 @@ button.kpi:hover { background: #fff; border-color: #ddd8cf; }
 .seq.s-failed { background: var(--bad-t); color: var(--bad); }
 tr.sel .seq { background: var(--acc); color: #fff; }
 .who b { font-weight: 700; font-size: 15px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rows .order-who { display: flex; align-items: center; gap: 8px; }
+#rows .order-who b { min-width: 0; }
+.ref { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--tx2); background: var(--line-2); border-radius: 6px; padding: 1px 7px; }
 .ty { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: var(--tx); }
 .ty .ic { font-size: 13px; color: var(--tx2); }
 .cash-sub { display: block; font-size: 11px; font-weight: 700; color: var(--tx3); }

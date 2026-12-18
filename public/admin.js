@@ -354,9 +354,9 @@ function renderRows() {
   $('rows').innerHTML = visible.map((s, i) => `
     <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
       <td class="order-seq"><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq || i + 1)}</div></td>
-      <td class="order-who who"><b title="${esc(s.customer_name)}">${esc(s.customer_name)}</b></td>
+      <td class="order-who who"><b title="${esc(s.customer_name)}">${esc(s.customer_name)}</b>${s.external_ref ? `<span class="ref n" dir="ltr" title="${esc(t('ref_no'))}">#${esc(s.external_ref)}</span>` : ''}</td>
       <td class="order-type"><span class="ty">${icon(s.type === 'pickup' ? 'arrow-up' : 'arrow-down')}${esc(t(s.type))}</span>
-        · <span class="pcs" title="${esc(t('s_pieces'))}">${icon('boxes')}<span class="n">${s.pieces}</span></span>${s.phone ? ` · <span class="n" dir="ltr">${esc(s.phone)}</span>` : ''}${s.external_ref ? ` · ${esc(s.external_ref)}` : ''}${s.date < $('date').value ? ` · ${esc(s.date)}` : ''}</td>
+        · <span class="pcs" title="${esc(t('s_pieces'))}">${icon('boxes')}<span class="n">${s.pieces}</span></span>${s.phone ? ` · <span class="n" dir="ltr">${esc(s.phone)}</span>` : ''}${s.date < $('date').value ? ` · ${esc(s.date)}` : ''}</td>
       <td class="cash order-cash n">${cashCell(s)}</td>
       <td class="order-pieces n">${s.pieces}</td>
       <td class="order-status">${statusCell(s)}</td>

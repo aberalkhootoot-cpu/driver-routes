@@ -117,6 +117,8 @@ html[lang="ur"] .ttext .th { font-size: 13px; line-height: 1.8; }
 .stopno small { font-size: 15px; color: var(--muted); }
 
 .cname { font-size: clamp(19px, 5.5vw, 24px); font-weight: 900; margin: 9px 2px 0; line-height: 1.28; overflow-wrap: anywhere; }
+.cref { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 6px 2px 2px; padding: 4px 12px; border-radius: 10px; background: #f1f5f9; color: var(--muted); font-size: 14px; font-weight: 700; }
+.cref b { color: var(--ink); font-size: 16px; font-weight: 900; font-family: "Cairo"; overflow-wrap: anywhere; }
 .caddr { font-size: 15px; color: var(--muted); display: flex; align-items: center; gap: 4px; margin: 2px; }
 
 .tiles { display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px; margin-top: 8px; }

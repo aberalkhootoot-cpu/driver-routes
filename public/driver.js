@@ -335,6 +335,7 @@ function renderCard() {
       <div class="stopno">${s.seq || idx + 1}<small>/${stops.length}</small></div>
     </div>
     <div class="cname">${esc(s.customer_name)}</div>
+    ${s.external_ref ? `<div class="cref">${icon('hash')}<span>${esc(t('ref_no'))}</span><b dir="ltr">${esc(s.external_ref)}</b></div>` : ''}
     ${s.date < state.route.date ? `<div class="caddr">${esc(t('overdue'))} · ${esc(s.date)}</div>` : ''}
     ${s.address ? `<div class="caddr">${icon('map-pin')} ${esc(s.address)}</div>` : ''}
     ${tiles}
