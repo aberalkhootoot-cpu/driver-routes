@@ -43,12 +43,12 @@ function addStreetBasemap(map) {
   }
 }
 
-function createRouteMap(container, { driver = false, sheetHeight = () => 0 } = {}) {
+function createRouteMap(container, { driver = false, sheetHeight = () => 0, lineColor = '#963f00' } = {}) {
   const map = L.map(container, { zoomControl: !driver, maxZoom: 20 }).setView(ROUTE_MAP_CENTER, 11);
   addStreetBasemap(map);
   const pins = L.layerGroup().addTo(map);
   const outline = L.polyline([], { color: '#fff', weight: 8, opacity: 0.95, interactive: false }).addTo(map);
-  const line = L.polyline([], { color: '#963f00', weight: 4, opacity: 0.9, interactive: false }).addTo(map);
+  const line = L.polyline([], { color: lineColor, weight: 4, opacity: 0.9, interactive: false }).addTo(map);
   let location;
   let livePins;
   let routeAttribution;

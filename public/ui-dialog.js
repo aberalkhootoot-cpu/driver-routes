@@ -20,12 +20,12 @@
   .uidlg .uidlg-msg { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
   .uidlg input { width: 100%; height: 50px; box-sizing: border-box; border: 1.5px solid #eae7e1; border-radius: 12px; padding: 0 14px;
     font: inherit; font-size: 18px; font-weight: 700; text-align: center; background: #fff; color: inherit; outline: none; }
-  .uidlg input:focus { border-color: var(--aber-orange, #e88a2a); box-shadow: 0 0 0 3px #fdf1e3; }
+  .uidlg input:focus { border-color: var(--dlg-ok, var(--aber-orange, #e88a2a)); box-shadow: 0 0 0 3px var(--dlg-ring, #fdf1e3); }
   .uidlg .uidlg-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
   .uidlg .uidlg-actions button { height: 50px; min-height: 50px; width: 100%; margin: 0; border-radius: 14px; font: inherit; font-size: 16px;
     font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0 12px; box-shadow: none; }
   .uidlg .uidlg-cancel { background: #f3f1ed; color: #1f1e1b; border: 0; }
-  .uidlg .uidlg-ok { background: var(--aber-orange, #e88a2a); color: #fff; border: 0; }
+  .uidlg .uidlg-ok { background: var(--dlg-ok, var(--aber-orange, #e88a2a)); color: #fff; border: 0; }
   .uidlg.danger .uidlg-ok { background: #d9363e; }
   .uidlg .uidlg-cancel:hover { background: #ebe8e2; }
   .uidlg .uidlg-ok:hover { filter: brightness(.95); }

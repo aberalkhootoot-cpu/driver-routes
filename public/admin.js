@@ -21,9 +21,20 @@ async function api(method, url, body, signal) {
   return data;
 }
 
-function toast(msg, ms = 2500) {
+function toast(msg, ms = 2500, undo = null) {
   const el = $('toast');
-  el.textContent = msg;
+  el.innerHTML = `${icon('check')}<span>${esc(msg)}</span>`;
+  if (undo) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = t('undo');
+    button.onclick = async () => {
+      el.classList.add('hidden');
+      try { await undo(); toast(t('undone')); } catch (error) { toast(error.message, 4000); }
+    };
+    el.append(button);
+    ms = Math.max(ms, 6000);
+  }
   el.classList.remove('hidden');
   clearTimeout(toast.t);
   toast.t = setTimeout(() => el.classList.add('hidden'), ms);
@@ -244,18 +255,29 @@ function renderChips() {
   const exp = sum((x) => x.cod_amount);
   const got = sum((x) => x.collected_amount || 0);
   const followups = s.filter(needsFollowup);
-  const bar = (part, whole) => `<div class="bar"><i style="width:${whole ? Math.min(100, (part / whole) * 100) : 0}%"></i></div>`;
-  const kpi = (cls, ic, label, value, tail = '', tag = 'div') =>
-    `<${tag} class="kpi ${cls}"${tag === 'button' ? ' type="button" id="followupKpi"' : ''}><div class="l">${icon(ic)}${label}</div><div class="v n">${value}</div>${tail}</${tag}>`;
+  const pct = (part, whole) => (whole ? Math.min(100, (part / whole) * 100) : 0);
+  const bar = (part, whole) => `<div class="meter"><i style="width:${pct(part, whole)}%"></i></div>`;
+  const kpi = (cls, label, value, tail = '', tag = 'div') =>
+    `<${tag} class="kpi ${cls}"${tag === 'button' ? ' type="button" id="followupKpi"' : ''}><div class="l">${label}</div><div class="v n">${value}</div>${tail}</${tag}>`;
   const deliveries = s.filter((x) => x.type === 'delivery').length;
+  const left = Math.max(0, exp - got);
   $('chips').innerHTML = [
-    kpi('k-stops', 'package', esc(t('tab_stops')),
-      `${s.length} <small>· ${deliveries} ${esc(t('s_deliveries'))} · ${s.length - deliveries} ${esc(t('s_pickups'))}</small>`),
-    kpi('k-done', 'check', esc(t('s_done')), `${done} <small>/ ${s.length}</small>`, bar(done, s.length)),
-    kpi('k-cash', 'banknote', esc(t('s_cash')), `${money(got)} <small>/ ${money(exp)}</small>`, bar(got, exp)),
-    kpi('k-pieces', 'boxes', esc(t('s_pieces')), sum((x) => x.pieces)),
-    kpi(followups.length ? 'alert' : 'quiet', 'triangle-alert', esc(t('followup')), followups.length, '', 'button'),
+    kpi('k-cash black', esc(t('k_collected')), money(got),
+      `<div class="foot"><span>${esc(t('of_amount', { amount: fmtMoney(exp) }))}</span>${left ? `<span class="tag">${esc(t('left_amount', { amount: fmtMoney(left) }))}</span>` : ''}</div>${bar(got, exp)}`),
+    kpi('k-done', esc(t('s_done')), `${done}<small> / ${s.length}</small>`, bar(done, s.length)),
+    kpi('k-stops', esc(t('tab_stops')), s.length,
+      `<div class="foot"><span>${deliveries} ${esc(t('s_deliveries'))} · ${s.length - deliveries} ${esc(t('s_pickups'))}</span></div>`),
+    kpi('k-pieces', esc(t('s_pieces')), sum((x) => x.pieces)),
+    kpi(followups.length ? 'alert' : 'quiet', esc(t('followup')), followups.length, '', 'button'),
   ].join('');
+  const driver = st.drivers.find((d) => d.id === currentDriverId());
+  const pending = count('pending');
+  $('stopsSub').textContent = [
+    new Date(`${$('date').value}T12:00:00`).toLocaleDateString(LANG_INFO[LANG].locale, { weekday: 'long', day: 'numeric', month: 'long' }),
+    driver?.name || $('driverFilter').selectedOptions[0]?.textContent || '',
+    s.length ? t('remaining_n', { n: pending }) : '',
+  ].filter(Boolean).join(' · ');
+  renderNextCard();
   $('followupKpi').onclick = () => {
     $('stopFollowup').value = 'followup';
     statusSeg = '';
@@ -319,6 +341,12 @@ async function movePendingStop(id, step) {
       driver_id: route.driver.id, date: route.date, previous_order: previous, order, include_overdue: true,
     });
     await loadStops();
+    toast(t('saved'), 2500, async () => {
+      await api('PUT', '/api/routes/order', {
+        driver_id: route.driver.id, date: route.date, previous_order: order, order: previous, include_overdue: true,
+      });
+      await loadStops();
+    });
   } catch (error) { toast(error.message, 4000); }
   finally { changingOrder = false; renderRows(); }
 }
@@ -338,7 +366,7 @@ function renderRows() {
   const statusCell = (s) => {
     if (s.status === 'pending') {
       if (s.date < $('date').value) return `<span class="badge b-failed">${esc(t('overdue'))}</span>`;
-      return s.id === nextId ? `<span class="badge b-next">${esc(t('st_pending'))}</span>` : `<span class="badge">${esc(t('st_pending'))}</span>`;
+      return s.id === nextId ? `<span class="badge b-next">${esc(t('going_now'))}</span>` : `<span class="badge">${esc(t('st_pending'))}</span>`;
     }
     const label = s.status === 'failed' && s.fail_reason ? reasonLabel(s.fail_reason) : t(`st_${s.status}`);
     return `<span class="badge b-${s.status}">${esc(label)}</span>${s.proof_photo ? `<a href="${esc(s.proof_photo)}" target="_blank" title="${esc(t('proof'))}">${icon('image')}</a>` : ''}`;
@@ -352,7 +380,7 @@ function renderRows() {
     return money(s.cod_amount);
   };
   $('rows').innerHTML = visible.map((s, i) => `
-    <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}">
+    <tr data-id="${s.id}" class="${s.id === st.selected ? 'sel' : ''}${s.id === nextId ? ' cur' : ''}">
       <td class="order-seq"><div class="seq ${grad(s)}">${s.status === 'done' ? icon('check') : s.status === 'failed' ? icon('x') : (s.seq || i + 1)}</div></td>
       <td class="order-who who"><b title="${esc(s.customer_name)}">${esc(s.customer_name)}</b>${s.external_ref ? `<span class="ref n" dir="ltr" title="${esc(t('ref_no'))}">#${esc(s.external_ref)}</span>` : ''}</td>
       <td class="order-type"><span class="ty">${icon(s.type === 'pickup' ? 'arrow-up' : 'arrow-down')}${esc(t(s.type))}</span>
@@ -382,8 +410,15 @@ function renderRows() {
     button.onclick = () => selectStop(Number(button.dataset.stopMap), true);
   });
   R.querySelectorAll('[data-assign]').forEach((sel) => (sel.onchange = async () => {
-    await api('PATCH', `/api/stops/${sel.dataset.assign}`, { driver_id: sel.value ? Number(sel.value) : null });
-    toast(t('moved'));
+    const id = sel.dataset.assign;
+    const before = st.stops.find((stop) => stop.id === Number(id))?.driver_id ?? null;
+    try {
+      await api('PATCH', `/api/stops/${id}`, { driver_id: sel.value ? Number(sel.value) : null });
+      toast(t('moved'), 2500, async () => {
+        await api('PATCH', `/api/stops/${id}`, { driver_id: before });
+        await loadStops();
+      });
+    } catch (error) { toast(error.message, 4000); }
     loadStops();
   }));
   R.querySelectorAll('[data-move-stop]').forEach(button => {
@@ -453,9 +488,33 @@ function selectStop(id, revealMap = false) {
   document.querySelector(`tr[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+// "next" card on the map: the stop the driver is heading to.
+function renderNextCard() {
+  const card = $('nextCard');
+  const next = st.route?.stops.find((stop) => stop.status === 'pending' && stop.date >= $('date').value)
+    || st.route?.stops.find((stop) => stop.status === 'pending');
+  card.classList.toggle('hidden', !next);
+  if (!next) { card.innerHTML = ''; return; }
+  let eta = '';
+  const live = typeof driverLocations !== 'undefined' &&
+    driverLocations.drivers.find((d) => d.driver_id === st.route.driver.id && d.current_fix && !d.stopped_at && d.sampled_at !== null);
+  if (live && Number.isFinite(live.lat) && Number.isFinite(next.lat)) {
+    const rad = (v) => (v * Math.PI) / 180;
+    const dLat = rad(next.lat - live.lat), dLng = rad(next.lng - live.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(live.lat)) * Math.cos(rad(next.lat)) * Math.sin(dLng / 2) ** 2;
+    const km = 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.3;
+    eta = t('eta_min', { n: Math.max(1, Math.round((km / 25) * 60)) });
+  }
+  card.innerHTML = `<div class="nl">${esc(t('next_up'))}</div>
+    <b>${esc(next.customer_name)}</b>
+    <div class="nm">${esc(t(next.type))} · <span class="n">${next.pieces}</span> ${esc(t('s_pieces'))}${next.cod_amount ? ` · ${money(next.cod_amount)}` : ''}</div>
+    ${eta ? `<span class="tag">${esc(eta)}</span>` : ''}`;
+  card.onclick = () => selectStop(next.id, true);
+}
+
 // ---------------- map ----------------
 function initMap() {
-  map = createRouteMap($('amap'));
+  map = createRouteMap($('amap'), { lineColor: '#0b0c0c' });
 }
 
 function drawMap(fit) {

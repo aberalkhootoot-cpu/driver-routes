@@ -40,6 +40,7 @@ function renderDriverLocations() {
   area.replaceChildren(...buttons);
   area.classList.toggle('hidden', !buttons.length);
   map.drawDriverLocations(markers);
+  if (typeof renderNextCard === 'function' && st.route) renderNextCard();
 }
 
 function refreshDriverLocations() {

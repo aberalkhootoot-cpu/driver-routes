@@ -5,10 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>Operations · الأوبريشن · آپریشن</title>
-  <link rel="stylesheet" href="/vendor/cairo/400.css">
-  <link rel="stylesheet" href="/vendor/cairo/600.css">
-  <link rel="stylesheet" href="/vendor/cairo/700.css">
-  <link rel="stylesheet" href="/vendor/cairo/800.css">
+  <link rel="stylesheet" href="/vendor/readex/400.css">
+  <link rel="stylesheet" href="/vendor/readex/500.css">
+  <link rel="stylesheet" href="/vendor/readex/600.css">
     <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="/brand.css">
@@ -24,42 +23,38 @@
       <h2 data-i18n="ops"></h2>
       <p class="muted" style="margin:0" data-i18n="enter_key"></p>
       <input id="key" type="password" placeholder="ADMIN_API_KEY" style="direction:ltr">
-      <button class="primary" id="loginBtn"><span data-i18n="login"></span></button>
+      <button class="ink" id="loginBtn"><span data-i18n="login"></span></button>
       <div id="loginErr" class="bad"></div>
     </div>
   </section>
 
   <div id="main" class="hidden">
-    <aside class="side">
-      <div class="brand"><i data-ic="route"></i><span data-i18n="ops"></span></div>
-      <nav class="nav">
+    <header class="bar">
+      <div class="brand"><i data-ic="route"></i><b data-i18n="ops"></b></div>
+      <nav class="nav pills">
         <button class="tab on" data-tab="stops" data-ic="package"><span data-i18n="tab_stops"></span></button>
         <button class="tab" data-tab="drivers" data-ic="users"><span data-i18n="tab_drivers"></span></button>
         <button class="tab" data-tab="cash" data-ic="banknote"><span data-i18n="tab_cash"></span></button>
         <button class="tab" data-tab="settings" data-ic="settings"><span data-i18n="dispatch_settings"></span></button>
       </nav>
-      <div class="side-drivers">
-        <div class="side-label" data-i18n="tracking_locations"></div>
-        <div class="hidden" id="driverLocations" data-i18n-title="tracking_locations"></div>
-      </div>
-      <div class="side-foot">
+      <div class="bar-tools">
         <select id="langSel" class="langsel"></select>
-        <button id="logout" data-ic="log-out" data-i18n-title="logout"></button>
+        <button id="logout" class="circ" data-ic="log-out" data-i18n-title="logout"></button>
       </div>
-    </aside>
+    </header>
 
     <main class="content">
     <section id="tab-stops" data-stop-view="orders">
-      <div class="top">
-        <h1 data-i18n="tab_stops"></h1>
-        <input type="date" id="date" data-i18n-title="f_date">
-        <select id="driverFilter" data-i18n-title="f_driver"></select>
-        <label class="search"><span data-ic="search"></span><input id="stopSearch" type="search" data-i18n-ph="stop_search" data-i18n-title="stop_search"></label>
+      <div class="head">
+        <div class="ttl"><h1 data-i18n="tab_stops"></h1><p class="sub" id="stopsSub"></p></div>
         <span class="sp"></span>
-        <button id="reload" class="icon-only" data-ic="refresh-cw" data-i18n-title="refresh"></button>
-        <button id="importBtn" data-ic="upload"><span data-i18n="import_excel"></span></button>
-        <button class="plan" id="optimize" data-ic="route"><span data-i18n="optimize"></span></button>
-        <button class="primary" id="newStop" data-ic="plus"><span data-i18n="new_stop"></span></button>
+        <label class="search"><span data-ic="search"></span><input id="stopSearch" type="search" data-i18n-ph="stop_search" data-i18n-title="stop_search"></label>
+        <input type="date" id="date" class="chip" data-i18n-title="f_date">
+        <select id="driverFilter" class="chip" data-i18n-title="f_driver"></select>
+        <button id="reload" class="circ" data-ic="refresh-cw" data-i18n-title="refresh"></button>
+        <button id="importBtn" class="chip" data-ic="upload"><span data-i18n="import_excel"></span></button>
+        <button class="ink" id="optimize" data-ic="route"><span data-i18n="optimize"></span></button>
+        <button class="ink" id="newStop" data-ic="plus"><span data-i18n="new_stop"></span></button>
       </div>
       <div class="page">
         <div class="stop-view-switch" role="group" data-i18n-title="stop_view">
@@ -92,6 +87,8 @@
           </div>
           <div class="panel" id="mapPanel">
             <div id="amap"></div>
+            <div class="hidden" id="driverLocations" data-i18n-title="tracking_locations"></div>
+            <div class="next hidden" id="nextCard"></div>
             <div class="stop-route-tools">
               <button id="openGmaps" data-ic="map"><span data-i18n="open_gmaps"></span></button>
               <button id="previewStop" disabled data-ic="map-pin"><span data-i18n="google_maps"></span></button>
@@ -108,7 +105,7 @@
         <label><span data-i18n="d_phone"></span> <input name="phone" required inputmode="tel" style="direction:ltr"></label>
         <label><span data-i18n="d_pin"></span> <input name="pin" required inputmode="numeric" minlength="4" style="direction:ltr"></label>
         <label><span data-i18n="d_lang"></span> <select name="lang" id="driverLang"></select></label>
-        <button class="primary" data-ic="plus"><span data-i18n="d_add"></span></button>
+        <button class="ink" data-ic="plus"><span data-i18n="d_add"></span></button>
       </form>
       <div class="panel">
         <table>
@@ -234,7 +231,7 @@
       <div class="actions">
         <span id="formErr" class="bad" style="margin-inline-end:auto"></span>
         <button type="button" id="cancelStop"><span data-i18n="cancel"></span></button>
-        <button class="primary" id="saveStop" value="save"><span data-i18n="save"></span></button>
+        <button class="ink" id="saveStop" value="save"><span data-i18n="save"></span></button>
       </div>
     </form>
   </dialog>
@@ -276,7 +273,7 @@
       </dl>
       <div class="actions">
         <button type="button" id="cancelImport"><span data-i18n="close"></span></button>
-        <button class="primary" id="doImport" value="import"><span data-i18n="excel_import_orders"></span></button>
+        <button class="ink" id="doImport" value="import"><span data-i18n="excel_import_orders"></span></button>
       </div>
       </div>
     </form>
