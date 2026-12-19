@@ -15,7 +15,7 @@
   <script src="/i18n.js"></script>
   <script>setLang(LANG, { silent: true });</script>
 </head>
-<body>
+<body data-tab="stops">
   <section id="login" class="hidden">
     <div class="box">
       <div class="langsw" id="loginLangs"></div>
@@ -30,16 +30,19 @@
 
   <div id="main" class="hidden">
     <header class="bar">
-      <div class="brand"><i data-ic="route"></i><b data-i18n="ops"></b></div>
+      <div class="brand"><i data-ic="route"></i><div><b>Aber</b><small data-i18n="ops"></small></div></div>
       <nav class="nav pills">
-        <button class="tab on" data-tab="stops" data-ic="package"><span data-i18n="tab_stops"></span></button>
+        <button class="tab on" data-tab="stops" data-ic="package"><span data-i18n="tab_stops"></span><em class="cnt n" id="navCount"></em></button>
         <button class="tab" data-tab="drivers" data-ic="users"><span data-i18n="tab_drivers"></span></button>
         <button class="tab" data-tab="cash" data-ic="banknote"><span data-i18n="tab_cash"></span></button>
         <button class="tab" data-tab="settings" data-ic="settings"><span data-i18n="dispatch_settings"></span></button>
       </nav>
       <div class="bar-tools">
-        <select id="langSel" class="langsel"></select>
+        <label class="search stops-only"><span data-ic="search"></span><input id="stopSearch" type="search" data-i18n-ph="stop_search" data-i18n-title="stop_search"><kbd>/</kbd></label>
+        <button id="reload" class="circ stops-only" data-ic="refresh-cw" data-i18n-title="refresh"></button>
+        <select id="langSel" class="langsel circ-sel" data-i18n-title="language"></select>
         <button id="logout" class="circ" data-ic="log-out" data-i18n-title="logout"></button>
+        <button class="ink stops-only" id="newStop" data-ic="plus"><span data-i18n="new_stop"></span></button>
       </div>
     </header>
 
@@ -48,13 +51,16 @@
       <div class="head">
         <div class="ttl"><h1 data-i18n="tab_stops"></h1><p class="sub" id="stopsSub"></p></div>
         <span class="sp"></span>
-        <label class="search"><span data-ic="search"></span><input id="stopSearch" type="search" data-i18n-ph="stop_search" data-i18n-title="stop_search"></label>
-        <input type="date" id="date" class="chip" data-i18n-title="f_date">
-        <select id="driverFilter" class="chip" data-i18n-title="f_driver"></select>
-        <button id="reload" class="circ" data-ic="refresh-cw" data-i18n-title="refresh"></button>
-        <button id="importBtn" class="chip" data-ic="upload"><span data-i18n="import_excel"></span></button>
+        <button id="importBtn" class="soft" data-ic="upload"><span data-i18n="import_excel"></span></button>
         <button class="ink" id="optimize" data-ic="route"><span data-i18n="optimize"></span></button>
-        <button class="ink" id="newStop" data-ic="plus"><span data-i18n="new_stop"></span></button>
+      </div>
+      <div class="subbar">
+        <div class="tabs" id="statusSeg" role="group"></div>
+        <span class="sp"></span>
+        <div class="toggle">
+          <input type="date" id="date" data-i18n-title="f_date">
+          <select id="driverFilter" data-i18n-title="f_driver"></select>
+        </div>
       </div>
       <div class="page">
         <div class="stop-view-switch" role="group" data-i18n-title="stop_view">
@@ -65,7 +71,7 @@
         <div class="layout">
           <div class="panel" id="ordersPanel">
             <div class="ph">
-              <div class="seg" id="statusSeg" role="group"></div>
+              <div class="pt"><b data-i18n="route_today"></b><small id="listSub"></small></div>
               <span class="sp"></span>
               <select id="stopFollowup" data-i18n-title="followup">
                 <option value="" data-i18n="all_stops"></option>
@@ -86,6 +92,7 @@
             </div>
           </div>
           <div class="panel" id="mapPanel">
+            <div class="ph map-ph"><div class="pt"><b data-i18n="stop_map"></b><small data-i18n="map_sub"></small></div></div>
             <div id="amap"></div>
             <div class="hidden" id="driverLocations" data-i18n-title="tracking_locations"></div>
             <div class="next hidden" id="nextCard"></div>

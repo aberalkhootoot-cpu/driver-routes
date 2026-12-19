@@ -121,6 +121,7 @@ function focusStopMap(point) {
 }
 
 function showTab(name) {
+  document.body.dataset.tab = name;
   document.querySelectorAll('[data-tab]').forEach(button => {
     const active = button.dataset.tab === name;
     button.classList.toggle('on', active);
@@ -142,6 +143,11 @@ document.querySelectorAll('[data-stop-view-choice]').forEach(button => {
   button.onclick = () => setStopsView(button.dataset.stopViewChoice);
 });
 mobileStopsView.addEventListener('change', () => showStopsMap());
+document.addEventListener('keydown', (event) => {
+  if (event.key !== '/' || event.target.closest('input,select,textarea') || document.body.dataset.tab !== 'stops') return;
+  event.preventDefault();
+  $('stopSearch').focus();
+});
 
 // ---------------- drivers ----------------
 function fillDriverFilter() {
@@ -261,15 +267,18 @@ function renderChips() {
     `<${tag} class="kpi ${cls}"${tag === 'button' ? ' type="button" id="followupKpi"' : ''}><div class="l">${label}</div><div class="v n">${value}</div>${tail}</${tag}>`;
   const deliveries = s.filter((x) => x.type === 'delivery').length;
   const left = Math.max(0, exp - got);
+  const p = Math.round(pct(got, exp));
   $('chips').innerHTML = [
     kpi('k-cash black', esc(t('k_collected')), money(got),
-      `<div class="foot"><span>${esc(t('of_amount', { amount: fmtMoney(exp) }))}</span>${left ? `<span class="tag">${esc(t('left_amount', { amount: fmtMoney(left) }))}</span>` : ''}</div>${bar(got, exp)}`),
+      `<div class="foot">${exp ? `<span class="pill">${p}%</span>` : ''}<span>${esc(t('of_amount', { amount: fmtMoney(exp) }))}</span></div>`),
     kpi('k-done', esc(t('s_done')), `${done}<small> / ${s.length}</small>`, bar(done, s.length)),
     kpi('k-stops', esc(t('tab_stops')), s.length,
-      `<div class="foot"><span>${deliveries} ${esc(t('s_deliveries'))} · ${s.length - deliveries} ${esc(t('s_pickups'))}</span></div>`),
-    kpi('k-pieces', esc(t('s_pieces')), sum((x) => x.pieces)),
-    kpi(followups.length ? 'alert' : 'quiet', esc(t('followup')), followups.length, '', 'button'),
+      `<div class="foot"><span>${deliveries} ${esc(t('s_deliveries'))} · ${s.length - deliveries} ${esc(t('s_pickups'))} · ${sum((x) => x.pieces)} ${esc(t('s_pieces'))}</span></div>`),
+    kpi(followups.length ? 'alert' : 'quiet', esc(t('followup')), followups.length,
+      `<div class="foot"><span>${esc(left ? t('left_amount', { amount: fmtMoney(left) }) : '')}</span></div>`, 'button'),
   ].join('');
+  $('navCount').textContent = s.length || '';
+  $('listSub').textContent = t('list_sub', { n: s.length });
   const driver = st.drivers.find((d) => d.id === currentDriverId());
   const pending = count('pending');
   $('stopsSub').textContent = [
