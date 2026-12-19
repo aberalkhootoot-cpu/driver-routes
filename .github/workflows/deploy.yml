@@ -8,7 +8,7 @@ name: Deploy to Cloudflare
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', '.claude/**']
   workflow_dispatch:
 
 concurrency:
