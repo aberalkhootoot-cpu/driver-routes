@@ -30,6 +30,9 @@ const excelOrders = (() => {
     }
   });
 
+  // Which order field a pasted or typed column header names, if any.
+  const headerField = (text) => recognized.get(normalize(text || ''));
+
   function cellText(cell, field) {
     if (field === 'maps_url') {
       if (cell.hyperlink) return cell.hyperlink.trim();
@@ -124,6 +127,6 @@ const excelOrders = (() => {
     return workbook.xlsx.writeBuffer();
   }
 
-  return { readWorkbook, writeTemplate };
+  return { readWorkbook, writeTemplate, headerField };
 })();
 if (typeof module !== 'undefined') module.exports = excelOrders;

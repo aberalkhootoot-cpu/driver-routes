@@ -30,6 +30,8 @@ function extractCoords(text) {
   if (!text || typeof text !== 'string') return null;
   let s = text;
   try { s = decodeURIComponent(text); } catch { /* keep raw */ }
+  // "٢٥٫٢٦٧٦، ٥٥٫٢٩٦٢" typed on an Arabic keyboard
+  s = s.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) & 15)).replace(/٫/g, '.').replace(/،/g, ',');
 
   // 1) مكان الدبوس الفعلي (أدق من مركز الشاشة)
   const pin = pick(s.match(new RegExp(`!3d${NUM}!4d${NUM}`)));

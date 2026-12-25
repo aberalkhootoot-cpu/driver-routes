@@ -169,15 +169,37 @@ function initImportDialog() {
             .map(([, quoted, plain]) => quoted === undefined ? plain.trim() : quoted.replace(/""/g, '"'));
       return [{ row: index + 1, fields }];
     });
-    if (rows.length && /النوع|type|قسم/i.test(rows[0].fields[0])) rows.shift();
-    return rows.map(({ row, fields: [type, name, phone, link, cod, pieces, notes, ref] }) => ({
-      row,
-      stop: {
-        type: /استلام|pickup|پک/i.test(type || '') ? 'pickup' : 'delivery',
-        customer_name: name, phone, maps_url: link, cod_amount: cod || 0,
-        pieces: parseInt(pieces, 10) || 1, notes, external_ref: ref,
-      },
-    }));
+    const order = ['type', 'customer_name', 'phone', 'maps_url', 'cod_amount', 'pieces', 'notes', 'external_ref'];
+    // A header row (in any of the 3 languages) decides the columns, like an Excel file.
+    let columns = null;
+    if (rows.length) {
+      const found = new Map();
+      rows[0].fields.forEach((field, i) => {
+        const name = excelOrders.headerField(field);
+        if (name && !found.has(name)) found.set(name, i);
+      });
+      if (found.size > 1 && found.has('customer_name') && found.has('maps_url')) { columns = found; rows.shift(); }
+    }
+    if (!columns && rows.length && /النوع|type|قسم/i.test(rows[0].fields[0])) rows.shift();
+    const looksLikeLocation = (value) => /https?:\/\/|^\s*-?[\d٠-٩]{1,3}[.٫][\d٠-٩]+\s*[,،]\s*-?[\d٠-٩]{1,3}[.٫][\d٠-٩]+/.test(value || '');
+    return rows.map(({ row, fields }) => {
+      let get;
+      if (columns) get = (name) => (columns.has(name) ? fields[columns.get(name)] : '');
+      else {
+        // No header and no type column: the link sits one place earlier.
+        const shift = !looksLikeLocation(fields[3]) && looksLikeLocation(fields[2]) ? -1 : 0;
+        get = (name) => fields[order.indexOf(name) + shift];
+      }
+      const pieces = String(get('pieces') ?? '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15)).trim();
+      return {
+        row,
+        stop: {
+          type: /استلام|pickup|پک/i.test(get('type') || '') ? 'pickup' : 'delivery',
+          customer_name: get('customer_name'), phone: get('phone'), maps_url: get('maps_url'), cod_amount: get('cod_amount') || 0,
+          pieces: /^\d+$/.test(pieces) ? Number(pieces) : 1, notes: get('notes'), external_ref: get('external_ref'),
+        },
+      };
+    });
   }
 
   async function upload(rows, { date, driverId }) {

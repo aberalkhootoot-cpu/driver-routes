@@ -20,7 +20,8 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-const digits = (s) => String(s ?? '').replace(/\D/g, '');
+// Arabic-Indic and Persian digits count too: drivers' phones often type them.
+const digits = (s) => String(s ?? '').replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) & 15)).replace(/\D/g, '');
 
 function todayIn(tz, now = new Date()) {
   // YYYY-MM-DD بتوقيت المنطقة
@@ -71,7 +72,20 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
 
   // ---------------- helpers ----------------
   const driverById = (id) => db.get('SELECT * FROM drivers WHERE id = ?', id);
-  const driverByPhone = (phone) => db.get('SELECT * FROM drivers WHERE phone = ?', phone);
+  // One phone, many spellings: 050..., +971 50..., 00971 50... all mean the same driver.
+  function phoneKey(raw) {
+    let d = digits(raw);
+    if (d.startsWith('00')) d = d.slice(2);
+    const cc = config.countryCode;
+    if (cc && d.startsWith(cc) && d.length > cc.length + 6) d = '0' + d.slice(cc.length);
+    return d;
+  }
+  const driverByPhone = (raw) => {
+    const key = phoneKey(raw);
+    if (!key) return null;
+    const variants = [...new Set([key, digits(raw), config.countryCode + key.replace(/^0/, ''), key.replace(/^0/, '')])];
+    return db.get(`SELECT * FROM drivers WHERE phone IN (${variants.map(() => '?').join(',')}) ORDER BY id LIMIT 1`, ...variants);
+  };
   const officePhone = async () => (await db.get("SELECT value FROM dispatch_settings WHERE key = 'office_phone'"))?.value || '';
   const stopById = (id) => db.get('SELECT * FROM stops WHERE id = ?', id);
 
@@ -167,14 +181,13 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
       f.cod_amount = v;
     } else if (!partial) f.cod_amount = 0;
     if (input.pieces !== undefined) {
-      const v = parseInt(input.pieces, 10);
+      const raw = String(input.pieces ?? '').trim();
+      const v = /^[0-9٠-٩۰-۹]{1,5}$/.test(raw) ? Number(digits(raw)) : NaN;
       if (!Number.isInteger(v) || v < 0) throw new HttpError(400, 'عدد القطع غلط');
       f.pieces = v;
     } else if (!partial) f.pieces = 1;
     if (input.date !== undefined || !partial) {
-      const d = input.date || today();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'التاريخ لازم يكون YYYY-MM-DD');
-      f.date = d;
+      f.date = dispatchDate(input.date || today());
     }
     const driverId = await resolveDriverId(input);
     if (driverId !== undefined) f.driver_id = driverId;
@@ -199,7 +212,21 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     return f;
   }
 
+  // A linked pickup must exist, come no later than the delivery, and never loop back.
+  async function checkDependency(id, depId, date) {
+    if (!depId) return;
+    if (id && depId === id) throw new HttpError(400, 'الطلب مينفعش يتربط بنفسه');
+    const dep = await stopById(depId);
+    if (dep && date && dep.date > date) throw new HttpError(400, 'الاستلام المرتبط تاريخه بعد الطلب ده، فالسواق مش هيقدر يكمّله');
+    let cursor = dep;
+    for (let i = 0; cursor && i < 50; i++) {
+      if (id && cursor.depends_on === id) throw new HttpError(400, 'الربط ده بيعمل حلقة بين الطلبات');
+      cursor = cursor.depends_on ? await stopById(cursor.depends_on) : null;
+    }
+  }
+
   async function insertStop(f, skipDuplicate = false) {
+    await checkDependency(null, f.depends_on, f.date);
     const cols = Object.keys(f);
     const args = cols.map((k) => f[k]);
     const values = args.map(() => '?').join(',');
@@ -389,8 +416,17 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
 
   drv.post('/login', async (c) => {
     const { body } = await readInput(c);
-    const d = await driverByPhone(digits(body.phone));
-    if (!d || !d.active || !safeEqual(d.pin, digits(body.pin))) throw new HttpError(401, 'الرقم أو الكود غلط');
+    const key = phoneKey(body.phone);
+    const since = Date.now() - 15 * 60 * 1000;
+    const tries = await db.get('SELECT COUNT(*) AS n FROM login_failures WHERE phone = ? AND at > ?', key, since);
+    if ((tries?.n || 0) >= 5) throw new HttpError(429, 'محاولات غلط كتير. استنى ربع ساعة أو كلّم المكتب');
+    const d = await driverByPhone(body.phone);
+    if (!d || !d.active || !safeEqual(d.pin, digits(body.pin))) {
+      await db.run('INSERT INTO login_failures (phone, at) VALUES (?, ?)', key, Date.now());
+      await db.run('DELETE FROM login_failures WHERE at < ?', Date.now() - 86400000);
+      throw new HttpError(401, 'الرقم أو الكود غلط');
+    }
+    await db.run('DELETE FROM login_failures WHERE phone = ?', key);
     const token = randomHex(24);
     await db.run('INSERT INTO sessions (token, driver_id) VALUES (?, ?)', token, d.id);
     return c.json({ token, driver: { id: d.id, name: d.name, phone: d.phone, lang: d.lang }, country_code: config.countryCode, currency: config.currency });
@@ -472,7 +508,8 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
       actionId, stop.id, stop.driver_id);
     if (await receipt()) return c.json(serializeStop(await stopById(stop.id)));
     if (stop.status !== 'pending') throw new HttpError(409, 'الطلب اتحدث بالفعل، حدّث القائمة');
-    const reason = status === 'failed' ? String(body.reason ?? '').trim() : null;
+    if (stop.date > today()) throw new HttpError(409, 'الطلب ده مش لليوم');
+    const reason = status === 'failed' ? String(body.reason ?? '').trim().slice(0, 300) : null;
     if (status === 'failed' && !reason) throw new HttpError(400, 'اختار السبب');
     let cash = 0;
     if (status === 'done') {
@@ -631,7 +668,7 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   admin.post('/drivers', async (c) => {
     const { body } = await readInput(c);
     const name = String(body.name ?? '').trim();
-    const phone = digits(body.phone);
+    const phone = phoneKey(body.phone);
     const pin = digits(body.pin);
     const lang = LANGS.includes(body.lang) ? body.lang : 'ar';
     if (!name || !phone) throw new HttpError(400, 'الاسم والرقم مطلوبين');
@@ -647,7 +684,12 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     if (!d) throw new HttpError(404, 'السواق مش موجود');
     const f = {};
     if (body.name !== undefined) f.name = String(body.name).trim();
-    if (body.phone !== undefined) f.phone = digits(body.phone);
+    if (body.phone !== undefined) {
+      f.phone = phoneKey(body.phone);
+      if (!f.phone) throw new HttpError(400, 'الاسم والرقم مطلوبين');
+      const other = await driverByPhone(f.phone);
+      if (other && other.id !== d.id) throw new HttpError(409, 'فيه سواق بنفس الرقم');
+    }
     if (body.pin !== undefined) {
       f.pin = digits(body.pin);
       if (f.pin.length < 4) throw new HttpError(400, 'الكود (PIN) لازم 4 أرقام على الأقل');
@@ -668,7 +710,10 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
   });
 
   admin.delete('/drivers/:id', async (c) => {
-    await db.run('DELETE FROM drivers WHERE id = ?', Number(c.req.param('id')));
+    const id = Number(c.req.param('id'));
+    const busy = await db.get(`SELECT 1 FROM stops WHERE driver_id = ? AND (status = 'pending' OR COALESCE(collected_amount, 0) > 0) LIMIT 1`, id);
+    if (busy) throw new HttpError(409, 'السواق عليه طلبات لسه أو فلوس اتحصّلت. وقّفه بدل ما تمسحه، أو انقل طلباته الأول');
+    await db.run('DELETE FROM drivers WHERE id = ?', id);
     return c.body(null, 204);
   });
 
@@ -763,6 +808,13 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     const before = await stopById(id);
     if (!before) throw new HttpError(404, 'الطلب مش موجود');
     const f = await buildStopFields(body, { partial: true });
+    if (f.depends_on !== undefined || f.date !== undefined) {
+      await checkDependency(id, f.depends_on === undefined ? before.depends_on : f.depends_on, f.date ?? before.date);
+    }
+    if (f.cod_amount !== undefined && before.status !== 'pending' && body.status !== 'pending' &&
+        Math.round(f.cod_amount * 100) !== Math.round(before.cod_amount * 100)) {
+      throw new HttpError(409, 'رجّع الطلب لـ"مستني" الأول قبل ما تغيّر مبلغ التحصيل');
+    }
     if (body.status !== undefined) {
       if (!STATUSES.includes(body.status)) throw new HttpError(400, 'الحالة غلط');
       if (body.status === 'done') {

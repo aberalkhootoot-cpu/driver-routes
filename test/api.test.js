@@ -470,3 +470,41 @@ test('live locations are private, expire on stop and reject superseded sharing s
   assert.equal((await call('POST', tracking + '/location', { ...point, ...next }, driver.token)).status, 409);
   assert.ok((await call('GET', adminUrl)).body.drivers.find(item => item.driver_id === driver.id).stopped_at);
 });
+
+test('real-data checks: phone spellings, PIN lockout, dates, links, future orders and settled cash', { skip: !!EXTERNAL }, async () => {
+  const phone = `+20 11${RUN.slice(-8).padStart(8, '0')}`;
+  const local = `011${RUN.slice(-8).padStart(8, '0')}`;
+  const driver = (await call('POST', '/api/drivers', { name: 'Real data', phone, pin: '2468' })).body;
+  assert.equal((await call('POST', '/api/drivers', { name: 'Copy', phone: local, pin: '1357' })).status, 409);
+
+  const login = (body) => fetch(base + '/api/driver/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const arabic = local.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const ok = await login({ phone: arabic, pin: '٢٤٦٨' });
+  assert.equal(ok.status, 200);
+  const token = (await ok.json()).token;
+  for (let i = 0; i < 5; i++) assert.equal((await login({ phone: local, pin: '0000' })).status, 401);
+  assert.equal((await login({ phone, pin: '2468' })).status, 429);
+
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+  const later = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(Date.now() + 3 * 86400000));
+  const base_ = { customer_name: 'Real', lat: 30.05, lng: 31.24, driver_id: driver.id };
+  assert.equal((await call('POST', '/api/stops', { ...base_, date: '2026-02-30' })).status, 400);
+  assert.equal((await call('POST', '/api/stops', { ...base_, pieces: '3abc' })).status, 400);
+
+  const pickupLater = (await call('POST', '/api/stops', { ...base_, type: 'pickup', date: later })).body;
+  assert.equal((await call('POST', '/api/stops', { ...base_, date: today, depends_on: pickupLater.id })).status, 400);
+  const a = (await call('POST', '/api/stops', { ...base_, type: 'pickup', date: today })).body;
+  const b = (await call('POST', '/api/stops', { ...base_, date: today, depends_on: a.id })).body;
+  assert.equal((await call('PATCH', `/api/stops/${b.id}`, { depends_on: b.id })).status, 400);
+  assert.equal((await call('PATCH', `/api/stops/${a.id}`, { depends_on: b.id })).status, 400);
+
+  const form = new FormData();
+  const done = await fetch(`${base}/api/driver/stops/${pickupLater.id}/done`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  assert.equal(done.status, 409);
+
+  const cash = (await call('POST', '/api/stops', { ...base_, date: today, cod_amount: 300 })).body;
+  const paid = new FormData(); paid.append('collected_amount', '300');
+  assert.equal((await fetch(`${base}/api/driver/stops/${cash.id}/done`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: paid })).status, 200);
+  assert.equal((await call('PATCH', `/api/stops/${cash.id}`, { cod_amount: 10 })).status, 409);
+  assert.equal((await call('DELETE', `/api/drivers/${driver.id}`)).status, 409);
+});

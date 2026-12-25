@@ -166,6 +166,11 @@ const SCHEMA = [
     sampled_at INTEGER,
     sample_tracking_id TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS login_failures (
+    phone TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_login_failures_phone ON login_failures(phone, at)',
   `CREATE TABLE IF NOT EXISTS driver_tracking_starts (
     id TEXT PRIMARY KEY,
     driver_id INTEGER NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
