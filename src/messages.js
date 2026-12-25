@@ -41,6 +41,7 @@ const MESSAGES = {
   'رجّع الطلب لـ"مستني" الأول قبل ما تغيّر مبلغ التحصيل': { en: 'Set the order back to Waiting before changing the cash amount', ur: 'رقم بدلنے سے پہلے آرڈر کو واپس انتظار میں کریں' },
   'الطلب ده مش لليوم': { en: 'This order is not for today', ur: 'یہ آرڈر آج کا نہیں ہے' },
   'السواق عليه طلبات لسه أو فلوس اتحصّلت. وقّفه بدل ما تمسحه، أو انقل طلباته الأول': { en: 'This driver still has orders or collected cash. Deactivate them instead, or move their orders first', ur: 'اس ڈرائیور کے پاس ابھی آرڈر یا وصول شدہ رقم ہے۔ حذف کرنے کے بجائے غیر فعال کریں، یا پہلے آرڈر منتقل کریں' },
+  'رقم الفاتورة ده متسجل على طلب تسليم تاني': { en: 'This invoice number is already on another delivery', ur: 'یہ انوائس نمبر پہلے ہی کسی اور ڈلیوری پر درج ہے' },
   'الرقم أو الكود غلط': { en: 'Wrong phone number or PIN', ur: 'نمبر یا پن کوڈ غلط ہے' },
   'السواق مش موجود': { en: 'Driver not found', ur: 'ڈرائیور نہیں ملا' },
   'الطلب المرتبط (depends_on) مش موجود': { en: 'Linked stop (depends_on) not found', ur: 'منسلک آرڈر (depends_on) نہیں ملا' },

@@ -507,4 +507,11 @@ test('real-data checks: phone spellings, PIN lockout, dates, links, future order
   assert.equal((await fetch(`${base}/api/driver/stops/${cash.id}/done`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: paid })).status, 200);
   assert.equal((await call('PATCH', `/api/stops/${cash.id}`, { cod_amount: 10 })).status, 409);
   assert.equal((await call('DELETE', `/api/drivers/${driver.id}`)).status, 409);
+
+  const inv = `INV-${RUN}`;
+  assert.equal((await call('POST', '/api/stops', { ...base_, date: today, external_ref: inv })).status, 201);
+  assert.equal((await call('POST', '/api/stops', { ...base_, date: later, external_ref: inv })).status, 409);
+  assert.equal((await call('POST', '/api/stops', { ...base_, type: 'pickup', date: today, external_ref: inv })).status, 201);
+  const other = (await call('POST', '/api/stops', { ...base_, date: today, external_ref: `${inv}-B` })).body;
+  assert.equal((await call('PATCH', `/api/stops/${other.id}`, { external_ref: inv })).status, 409);
 });

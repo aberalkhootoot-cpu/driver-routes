@@ -225,8 +225,17 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     }
   }
 
+  // An invoice number belongs to one delivery only. Pickups usually have none, so they are not checked.
+  const invoiceTaken = (ref, exceptId = 0) => ref
+    ? db.get("SELECT id FROM stops WHERE type = 'delivery' AND external_ref = ? AND id != ? LIMIT 1", ref, exceptId)
+    : null;
+
   async function insertStop(f, skipDuplicate = false) {
     await checkDependency(null, f.depends_on, f.date);
+    if ((f.type || 'delivery') === 'delivery' && await invoiceTaken(f.external_ref)) {
+      if (skipDuplicate) return null;
+      throw new HttpError(409, 'رقم الفاتورة ده متسجل على طلب تسليم تاني');
+    }
     const cols = Object.keys(f);
     const args = cols.map((k) => f[k]);
     const values = args.map(() => '?').join(',');
@@ -808,6 +817,11 @@ function createApp({ db, files, config, fetchImpl = (...a) => fetch(...a) }) {
     const before = await stopById(id);
     if (!before) throw new HttpError(404, 'الطلب مش موجود');
     const f = await buildStopFields(body, { partial: true });
+    const type = f.type ?? before.type;
+    const ref = f.external_ref === undefined ? before.external_ref : f.external_ref;
+    if ((f.type !== undefined || f.external_ref !== undefined) && type === 'delivery' && await invoiceTaken(ref, id)) {
+      throw new HttpError(409, 'رقم الفاتورة ده متسجل على طلب تسليم تاني');
+    }
     if (f.depends_on !== undefined || f.date !== undefined) {
       await checkDependency(id, f.depends_on === undefined ? before.depends_on : f.depends_on, f.date ?? before.date);
     }
